@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BookMetadata, CoverMotif } from '../../types/reading.ts';
 
 interface BookCoverProps {
@@ -119,12 +119,29 @@ export const BookCover: React.FC<BookCoverProps> = ({
   className = '',
 }) => {
   const { from, via, to, accent, ink, motif } = book.coverPalette;
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const prevUrlRef = useRef<string | undefined>(book.coverImageUrl);
   const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
-    setImgError(false);
-    setImgLoaded(false);
+    const urlChanged = prevUrlRef.current !== book.coverImageUrl;
+    prevUrlRef.current = book.coverImageUrl;
+
+    if (urlChanged) {
+      setImgError(false);
+      setImgLoaded(false);
+    }
+
+    const el = imgRef.current;
+    if (el && el.complete) {
+      if (el.naturalWidth > 0) {
+        setImgLoaded(true);
+        setImgError(false);
+      } else if (book.coverImageUrl) {
+        setImgError(true);
+      }
+    }
   }, [book.coverImageUrl]);
 
   const showImage = Boolean(book.coverImageUrl && !imgError);
@@ -143,13 +160,14 @@ export const BookCover: React.FC<BookCoverProps> = ({
   if (showImage) {
     return (
       <div
-        className={`relative overflow-hidden rounded-xl border border-black/15 dark:border-white/15 select-none shadow-md aspect-[2/3] bg-[var(--bg-elevated)] ${className}`}
+        className={`relative w-full overflow-hidden rounded-xl border border-black/15 dark:border-white/15 select-none shadow-md aspect-[2/3] bg-[var(--bg-elevated)] ${className}`}
         style={{
           backgroundImage: `linear-gradient(145deg, ${from} 0%, ${via} 52%, ${to} 100%)`,
         }}
         title={`${book.title} — ${book.author} (${book.license.coverSource})`}
       >
         <img
+          ref={imgRef}
           src={book.coverImageUrl}
           alt={`Capa de ${book.title} por ${book.author}`}
           width={220}
@@ -159,7 +177,7 @@ export const BookCover: React.FC<BookCoverProps> = ({
           fetchPriority={priority ? 'high' : 'auto'}
           onLoad={() => setImgLoaded(true)}
           onError={() => setImgError(true)}
-          className={`h-full w-full object-cover object-center transition-opacity duration-300 ${
+          className={`absolute inset-0 block h-full w-full object-cover object-center transition-opacity duration-300 ${
             imgLoaded ? 'opacity-100' : 'opacity-0'
           }`}
         />

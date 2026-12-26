@@ -34,6 +34,11 @@ import {
   saveReadingProgress,
   saveVocabularyItem,
 } from '../../firebase/readingService.ts';
+import {
+  deleteGuestVocabularyItem,
+  saveGuestReadingProgress,
+  saveGuestVocabularyItem,
+} from '../../utils/guestStorage.ts';
 import { BookCover } from './BookCover.tsx';
 import { BookLicenseModal } from './BookLicenseModal.tsx';
 import { AnchorRect, WordTranslatorPopover } from './WordTranslatorPopover.tsx';
@@ -42,6 +47,7 @@ import { getLanguageDisplayLabel, isSameLanguage } from '../../utils/languages.t
 interface BookReaderProps {
   book: BookMetadata;
   userId: string;
+  isGuest?: boolean;
   targetLanguage: string;
   language: 'pt' | 'en' | 'es';
   initialProgress?: ReadingProgressRecord;
@@ -293,6 +299,7 @@ const ChapterParagraphs = React.memo(function ChapterParagraphs({
 export const BookReader: React.FC<BookReaderProps> = ({
   book,
   userId,
+  isGuest = false,
   targetLanguage,
   language,
   initialProgress,
@@ -437,6 +444,16 @@ export const BookReader: React.FC<BookReaderProps> = ({
     const key = `${p.chapterIndex}:${p.scrollPercent}:${p.totalChapters}`;
     if (key === lastSavedKeyRef.current) return;
     lastSavedKeyRef.current = key;
+    if (isGuest) {
+      saveGuestReadingProgress({
+        bookId: book.id,
+        chapterIndex: p.chapterIndex,
+        chapterTitle: p.chapterTitle,
+        scrollPercent: p.scrollPercent,
+        totalChapters: p.totalChapters,
+      });
+      return;
+    }
     void saveReadingProgress({
       userId,
       bookId: book.id,
@@ -450,7 +467,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
         lastSavedKeyRef.current = '';
       }
     });
-  }, [book.id, userId]);
+  }, [book.id, isGuest, userId]);
 
   // Load chapter progressively (strictly when book/chapter/retry changes — NOT on progress updates)
   useEffect(() => {
@@ -658,8 +675,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
     setSavingVocab(true);
     setSaveError(null);
     try {
-      await saveVocabularyItem({
-        userId,
+      const payload = {
         word: result.word,
         lemma: result.lemma,
         translation: result.translation,
@@ -672,7 +688,12 @@ export const BookReader: React.FC<BookReaderProps> = ({
         bookId: book.id,
         bookTitle: book.title,
         sentence: selectedSentence,
-      });
+      };
+      if (isGuest) {
+        saveGuestVocabularyItem(payload);
+      } else {
+        await saveVocabularyItem({ userId, ...payload });
+      }
     } catch (err: unknown) {
       setSaveError(
         err instanceof Error && err.message.includes('permission')
@@ -682,7 +703,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
     } finally {
       setSavingVocab(false);
     }
-  }, [savingVocab, userId, book.id, book.title, selectedSentence]);
+  }, [savingVocab, isGuest, userId, book.id, book.title, selectedSentence]);
 
   const currentSavedItem = selectedWord
     ? savedWordMap.get(normalizeWordKey(selectedWord))
@@ -709,13 +730,17 @@ export const BookReader: React.FC<BookReaderProps> = ({
     setSavingVocab(true);
     setSaveError(null);
     try {
-      await deleteVocabularyItem(currentSavedItem.vocabId);
+      if (isGuest) {
+        deleteGuestVocabularyItem(currentSavedItem.vocabId);
+      } else {
+        await deleteVocabularyItem(currentSavedItem.vocabId);
+      }
     } catch {
       setSaveError('Não foi possível remover esta palavra agora. Tente novamente.');
     } finally {
       setSavingVocab(false);
     }
-  }, [currentSavedItem, savingVocab]);
+  }, [currentSavedItem, isGuest, savingVocab]);
 
   const totalChapters = bookData?.totalChapters ?? 1;
   const overallPercent = Math.min(

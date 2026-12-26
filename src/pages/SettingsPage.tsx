@@ -7,13 +7,18 @@ import { InterfaceLanguage, MessagePrivacy, ThemePreference } from '../types/use
 import { normalizeLanguageCode, SUPPORTED_LANGUAGES } from '../utils/languages.ts';
 import { Reveal } from '../components/common/Reveal.tsx';
 import { Toast } from '../components/common/Toast.tsx';
+import { GuestAccountPrompt } from '../components/guest/GuestAccountPrompt.tsx';
 
 export function SettingsPage() {
   const {
     user,
     profile,
     account,
+    isGuest,
+    guestProfile,
     signOutUser,
+    linkGuestAccountWithGoogle,
+    exitGuestMode,
     syncLanguagePreference,
     syncNativeLanguagePreference,
     syncThemePreference,
@@ -21,6 +26,7 @@ export function SettingsPage() {
   } = useAuth();
   const { t, language } = useI18n();
   const { theme } = useTheme();
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
 
   const [guidelinesOpen, setGuidelinesOpen] = useState(false);
   const [guidelinesClosing, setGuidelinesClosing] = useState(false);
@@ -61,7 +67,10 @@ export function SettingsPage() {
     }
   };
 
-  const currentNativeBcp47 = normalizeLanguageCode(profile?.nativeLanguage, language);
+  const currentNativeBcp47 = normalizeLanguageCode(
+    isGuest ? guestProfile?.nativeLanguage : profile?.nativeLanguage,
+    language,
+  );
 
   const handleNativeLanguage = async (nextBcp47: string) => {
     if (nextBcp47 === currentNativeBcp47) return;
@@ -256,96 +265,187 @@ export function SettingsPage() {
               {t.settings.accountSection}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {t.settings.privacyNote}
+              {isGuest
+                ? language === 'pt'
+                  ? 'Suas preferências de idioma e tema ficam salvas localmente neste navegador.'
+                  : language === 'es'
+                    ? 'Tus preferencias de idioma y tema se guardan localmente en este navegador.'
+                    : 'Your language and theme preferences are stored locally in this browser.'
+                : t.settings.privacyNote}
             </p>
           </div>
 
-          <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                {t.settings.messagePrivacyLabel}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
-                {t.settings.messagePrivacyDesc}
-              </p>
-            </div>
-
-            <div className="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 shrink-0">
-              <button
-                type="button"
-                onClick={() => void handleMessagePrivacy('everyone')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
-                  currentMessagePrivacy === 'everyone'
-                    ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {t.settings.messagePrivacyEveryone}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleMessagePrivacy('friends')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
-                  currentMessagePrivacy === 'friends'
-                    ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {t.settings.messagePrivacyFriends}
-              </button>
-            </div>
-          </div>
-
-          <div className="py-5 flex items-center justify-between gap-4">
-            <div className="space-y-0.5">
-              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                {t.settings.showOnlineLabel}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t.settings.showOnlineDesc}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={currentShowOnline}
-              onClick={() => void handleToggleOnline()}
-              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 cursor-pointer ${
-                currentShowOnline ? 'bg-blue-600' : 'bg-slate-300 dark:bg-navy-700'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                  currentShowOnline ? 'translate-x-5' : 'translate-x-0'
-                }`}
+          {isGuest ? (
+            <div className="pt-5">
+              <GuestAccountPrompt
+                compact
+                title={
+                  language === 'pt'
+                    ? 'Privacidade, amigos e sincronização'
+                    : language === 'es'
+                      ? 'Privacidad, amigos y sincronización'
+                      : 'Privacy, friends & sync'
+                }
+                description={
+                  language === 'pt'
+                    ? 'Crie uma conta Google para controlar quem pode enviar mensagens, mostrar status online e sincronizar em todos os dispositivos.'
+                    : language === 'es'
+                      ? 'Crea una cuenta Google para configurar mensajes, estado en línea y sincronizar entre dispositivos.'
+                      : 'Create a Google account to configure message privacy, online status, and cross-device sync.'
+                }
               />
-            </button>
-          </div>
-
-          <div className="pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-0.5 min-w-0">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t.settings.accountEmail}
-              </p>
-              <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
-                {account?.email || user?.email || '—'}
-              </p>
             </div>
+          ) : (
+            <>
+              <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                    {t.settings.messagePrivacyLabel}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
+                    {t.settings.messagePrivacyDesc}
+                  </p>
+                </div>
 
-            <button
-              type="button"
-              onClick={openGuidelines}
-              className="h-10 px-4 rounded-lg border border-slate-200 dark:border-navy-700 hover:bg-slate-50 dark:hover:bg-navy-800 text-xs font-medium text-slate-800 dark:text-slate-200 inline-flex items-center gap-2 transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>{t.settings.communityGuidelines}</span>
-            </button>
-          </div>
+                <div className="inline-flex gap-1 p-1 rounded-xl bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-navy-700 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleMessagePrivacy('everyone')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                      currentMessagePrivacy === 'everyone'
+                        ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {t.settings.messagePrivacyEveryone}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleMessagePrivacy('friends')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                      currentMessagePrivacy === 'friends'
+                        ? 'bg-white dark:bg-blue-600 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {t.settings.messagePrivacyFriends}
+                  </button>
+                </div>
+              </div>
+
+              <div className="py-5 flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                    {t.settings.showOnlineLabel}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.settings.showOnlineDesc}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={currentShowOnline}
+                  onClick={() => void handleToggleOnline()}
+                  className={`relative w-11 h-6 rounded-full transition-colors shrink-0 cursor-pointer ${
+                    currentShowOnline ? 'bg-blue-600' : 'bg-slate-300 dark:bg-navy-700'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      currentShowOnline ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t.settings.accountEmail}
+                  </p>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                    {user?.isAnonymous
+                      ? language === 'pt'
+                        ? 'Conta sem login (sem e-mail vinculado)'
+                        : language === 'es'
+                          ? 'Cuenta sin iniciar sesión (sin correo vinculado)'
+                          : 'No-login account (no linked email)'
+                      : account?.email || user?.email || '—'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {user?.isAnonymous && (
+                    <button
+                      type="button"
+                      disabled={linkingGoogle}
+                      onClick={async () => {
+                        setLinkingGoogle(true);
+                        try {
+                          await linkGuestAccountWithGoogle();
+                          setToast({
+                            message:
+                              language === 'pt'
+                                ? 'Conta Google vinculada com sucesso!'
+                                : language === 'es'
+                                  ? '¡Cuenta Google vinculada con éxito!'
+                                  : 'Google account linked successfully!',
+                            type: 'success',
+                          });
+                        } catch (err: unknown) {
+                          const code =
+                            typeof err === 'object' && err !== null && 'code' in err
+                              ? String((err as { code?: unknown }).code)
+                              : '';
+                          setToast({
+                            message:
+                              code === 'auth/credential-already-in-use'
+                                ? language === 'pt'
+                                  ? 'Esta conta Google já está em uso por outro perfil.'
+                                  : 'This Google account is already linked to another profile.'
+                                : code === 'auth/popup-closed-by-user'
+                                  ? language === 'pt'
+                                    ? 'Vinculação cancelada.'
+                                    : 'Linking cancelled.'
+                                  : saveErrorText,
+                            type: 'error',
+                          });
+                        } finally {
+                          setLinkingGoogle(false);
+                        }
+                      }}
+                      className="zunora-btn-primary h-10 px-4 rounded-lg text-white text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-60"
+                    >
+                      {linkingGoogle
+                        ? language === 'pt'
+                          ? 'Vinculando...'
+                          : 'Linking...'
+                        : language === 'pt'
+                          ? 'Vincular conta Google'
+                          : language === 'es'
+                            ? 'Vincular cuenta Google'
+                            : 'Link Google account'}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={openGuidelines}
+                    className="h-10 px-4 rounded-lg border border-slate-200 dark:border-navy-700 hover:bg-slate-50 dark:hover:bg-navy-800 text-xs font-medium text-slate-800 dark:text-slate-200 inline-flex items-center gap-2 transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Shield className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>{t.settings.communityGuidelines}</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </section>
       </Reveal>
 
-      {/* Sign Out */}
+      {/* Sign Out / Exit Guest */}
       <Reveal delayMs={140}>
         <section className="rounded-2xl border border-slate-200 dark:border-navy-700/80 bg-white dark:bg-navy-900 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-0.5">
@@ -353,17 +453,31 @@ export function SettingsPage() {
               {t.settings.sessionSection}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {t.settings.signOutDesc}
+              {isGuest
+                ? language === 'pt'
+                  ? 'Ao voltar para a tela inicial, seu perfil e leituras locais continuam salvos neste navegador.'
+                  : language === 'es'
+                    ? 'Al volver al inicio, tu perfil y lecturas locales seguirán guardados en este navegador.'
+                    : 'Returning to the login screen keeps your local profile and reading data in this browser.'
+                : t.settings.signOutDesc}
             </p>
           </div>
 
           <button
             type="button"
-            onClick={() => void signOutUser()}
+            onClick={() => (isGuest ? exitGuestMode(false) : void signOutUser())}
             className="h-10 px-4 rounded-lg border border-red-200 dark:border-red-900/60 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-medium text-red-700 dark:text-red-400 inline-flex items-center gap-2 transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>{t.nav.signOut}</span>
+            <span>
+              {isGuest
+                ? language === 'pt'
+                  ? 'Sair do modo visitante'
+                  : language === 'es'
+                    ? 'Salir del modo visitante'
+                    : 'Exit guest mode'
+                : t.nav.signOut}
+            </span>
           </button>
         </section>
       </Reveal>

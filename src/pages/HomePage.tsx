@@ -43,6 +43,15 @@ import {
 } from '../utils/countries.ts';
 import { formatUsernameDisplay } from '../utils/username.ts';
 import { getLanguageDisplayLabel } from '../utils/languages.ts';
+import {
+  getGuestFavoriteIds,
+  getGuestReadingProgressList,
+  getGuestVocabulary,
+  GUEST_USER_ID,
+  subscribeGuestData,
+  toggleGuestFavorite,
+} from '../utils/guestStorage.ts';
+import { GuestAccountPrompt } from '../components/guest/GuestAccountPrompt.tsx';
 import { Reveal } from '../components/common/Reveal.tsx';
 import { Toast } from '../components/common/Toast.tsx';
 import { UserAvatar } from '../components/common/UserAvatar.tsx';
@@ -69,14 +78,14 @@ export function HomePage({
   onNavigate,
   onOpenReadingTab,
 }: HomePageProps) {
-  const { user, profile } = useAuth();
+  const { user, profile, isGuest, guestProfile } = useAuth();
   const { t, language } = useI18n();
-  const uid = user?.uid ?? '';
+  const uid = isGuest ? GUEST_USER_ID : (user?.uid ?? '');
 
   const [readImgFailed, setReadImgFailed] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Reading-First state (real Firestore data)
+  // Reading-First state (Firestore for registered users, localStorage for guests)
   const [progressList, setProgressList] = useState<ReadingProgressRecord[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [vocabItems, setVocabItems] = useState<VocabularyItemRecord[]>([]);
@@ -91,10 +100,26 @@ export function HomePage({
   const [loadingSuggestions, setLoadingSuggestions] = useState(true);
   const fetchedPartnerIdsRef = useRef<Set<string>>(new Set());
 
-  const currentLevel: CefrLevel = (profile?.englishLevel as CefrLevel) || 'A1';
-  const targetLanguage = resolveProfileTargetLanguage(profile?.nativeLanguage, language);
+  const currentLevel: CefrLevel =
+    ((isGuest ? guestProfile?.englishLevel : profile?.englishLevel) as CefrLevel) || 'A1';
+  const targetLanguage = resolveProfileTargetLanguage(
+    isGuest ? guestProfile?.nativeLanguage : profile?.nativeLanguage,
+    language,
+  );
 
   useEffect(() => {
+    if (isGuest) {
+      const syncLocal = () => {
+        setProgressList(getGuestReadingProgressList());
+        setFavoriteIds(getGuestFavoriteIds());
+        setVocabItems(getGuestVocabulary());
+      };
+      syncLocal();
+      setConversations([]);
+      setSuggestions([]);
+      setLoadingSuggestions(false);
+      return subscribeGuestData(syncLocal);
+    }
     if (!uid) return;
     const unsubProgress = subscribeReadingProgress(uid, setProgressList);
     const unsubFavs = subscribeReadingFavorites(uid, setFavoriteIds);
@@ -108,10 +133,10 @@ export function HomePage({
       unsubVocab();
       unsubConvs();
     };
-  }, [uid]);
+  }, [isGuest, uid]);
 
   useEffect(() => {
-    if (!uid || conversations.length === 0) return;
+    if (isGuest || !uid || conversations.length === 0) return;
     const missing = conversations
       .map((c) => (c.userOneId === uid ? c.userTwoId : c.userOneId))
       .filter((id) => !partnerMap[id] && !fetchedPartnerIdsRef.current.has(id));
@@ -129,7 +154,7 @@ export function HomePage({
   }, [conversations, partnerMap, uid]);
 
   useEffect(() => {
-    if (!uid) return;
+    if (isGuest || !uid) return;
     let active = true;
     setLoadingSuggestions(true);
     void fetchDiscoverProfiles(uid)
@@ -148,7 +173,7 @@ export function HomePage({
     return () => {
       active = false;
     };
-  }, [profile, uid]);
+  }, [isGuest, profile, uid]);
 
   const progressMap = useMemo(() => {
     const map = new Map<string, ReadingProgressRecord>();
@@ -209,14 +234,23 @@ export function HomePage({
   const recentVocab = useMemo(() => vocabItems.slice(0, 4), [vocabItems]);
   const recentItems = useMemo(() => conversations.slice(0, 3), [conversations]);
 
-  const availabilityText =
-    profile?.availability === 'busy'
+  const availabilityText = isGuest
+    ? language === 'pt'
+      ? 'Visitante local'
+      : language === 'es'
+        ? 'Visitante local'
+        : 'Local guest'
+    : profile?.availability === 'busy'
       ? t.home.availabilityBusy
       : profile?.availability === 'away'
         ? t.home.availabilityAway
         : t.home.availabilityOpen;
 
   const handleToggleFavorite = (book: BookMetadata) => {
+    if (isGuest) {
+      toggleGuestFavorite(book.id);
+      return;
+    }
     if (!uid) return;
     const current = favoriteIds.has(book.id);
     setFavoriteIds((prev) => {
@@ -236,7 +270,7 @@ export function HomePage({
   };
 
   const handleOpenChat = async (partner: PublicProfile) => {
-    if (!uid) return;
+    if (isGuest || !uid) return;
     try {
       const conv = await getOrCreateConversation(uid, partner.userId);
       onOpenConversation(conv.conversationId, partner, conv);
@@ -338,10 +372,16 @@ export function HomePage({
               <button
                 type="button"
                 onClick={() => setActiveBook(continueBook)}
-                className="w-36 sm:w-44 transition-transform duration-200 hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9565F5] rounded-xl cursor-pointer shadow-2xl"
+                className="block shrink-0 w-36 sm:w-44 transition-transform duration-200 hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9565F5] rounded-xl cursor-pointer shadow-2xl"
                 aria-label={continueBook.title}
               >
-                <BookCover book={continueBook} size="md" priority />
+                <BookCover
+                  key={continueBook.id}
+                  book={continueBook}
+                  size="md"
+                  priority
+                  className="w-full"
+                />
               </button>
             </div>
           </div>
@@ -639,7 +679,27 @@ export function HomePage({
               </button>
             </div>
 
-            {loadingSuggestions && (
+            {isGuest && (
+              <GuestAccountPrompt
+                compact
+                title={
+                  language === 'pt'
+                    ? 'Comunidade e amigos'
+                    : language === 'es'
+                      ? 'Comunidad y amigos'
+                      : 'Community & friends'
+                }
+                description={
+                  language === 'pt'
+                    ? 'Crie uma conta Google para descobrir outros leitores e adicionar amigos.'
+                    : language === 'es'
+                      ? 'Crea una cuenta Google para descubrir lectores y añadir amigos.'
+                      : 'Create a Google account to discover readers and add friends.'
+                }
+              />
+            )}
+
+            {!isGuest && loadingSuggestions && (
               <div className="space-y-3 py-2">
                 {[0, 1].map((idx) => (
                   <div key={idx} className="flex items-center gap-3">
@@ -653,7 +713,7 @@ export function HomePage({
               </div>
             )}
 
-            {!loadingSuggestions && suggestions.length === 0 && (
+            {!isGuest && !loadingSuggestions && suggestions.length === 0 && (
               <div className="flex-1 flex flex-col justify-center py-4 space-y-1">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                   {t.home.suggestionsEmpty}
@@ -664,7 +724,7 @@ export function HomePage({
               </div>
             )}
 
-            {!loadingSuggestions && suggestions.length > 0 && (
+            {!isGuest && !loadingSuggestions && suggestions.length > 0 && (
               <div className="divide-y divide-slate-100 dark:divide-navy-800">
                 {suggestions.map((person) => (
                   <button
@@ -723,7 +783,25 @@ export function HomePage({
               </button>
             </div>
 
-            {recentItems.length === 0 ? (
+            {isGuest ? (
+              <GuestAccountPrompt
+                compact
+                title={
+                  language === 'pt'
+                    ? 'Conversas e Helper de IA'
+                    : language === 'es'
+                      ? 'Conversaciones y Helper de IA'
+                      : 'Conversations & AI Helper'
+                }
+                description={
+                  language === 'pt'
+                    ? 'Conecte uma conta Google para enviar mensagens e salvar seu progresso em qualquer dispositivo.'
+                    : language === 'es'
+                      ? 'Conecta una cuenta Google para chatear y sincronizar tu progreso entre dispositivos.'
+                      : 'Connect a Google account to chat and sync your progress across devices.'
+                }
+              />
+            ) : recentItems.length === 0 ? (
               <div className="flex-1 flex flex-col justify-center py-4 space-y-1">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
                   {t.home.recentConversationsEmpty}
@@ -804,6 +882,7 @@ export function HomePage({
           key={activeBook.id}
           book={activeBook}
           userId={uid}
+          isGuest={isGuest}
           targetLanguage={targetLanguage}
           language={language}
           initialProgress={progressMap.get(activeBook.id)}

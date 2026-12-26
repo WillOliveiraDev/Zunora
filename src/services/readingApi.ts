@@ -217,20 +217,19 @@ export async function translateWordInContext(
     };
 
     const promise = (async (): Promise<WordTranslationResult> => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
       const user = auth.currentUser;
-      if (!user) {
-        throw new Error('Faça login novamente para traduzir palavras.');
+      if (user) {
+        const idToken = await user.getIdToken();
+        if (controller.signal.aborted) throw createAbortError();
+        headers.Authorization = `Bearer ${idToken}`;
       }
-
-      const idToken = await user.getIdToken();
-      if (controller.signal.aborted) throw createAbortError();
 
       const res = await fetch('/api/reading/translate', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
+        headers,
         body: JSON.stringify(requestPayload),
         signal: controller.signal,
       });

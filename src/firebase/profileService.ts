@@ -244,6 +244,19 @@ export async function updateAccountPreferences(
   }
 }
 
+export async function syncLinkedEmail(uid: string, email: string): Promise<void> {
+  const safeEmail = sanitizeString(email, 180);
+  if (safeEmail.length < 3) return;
+  try {
+    await updateDoc(doc(db, 'userAccounts', uid), {
+      email: safeEmail,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `userAccounts/${uid}`);
+  }
+}
+
 export async function updateNativeLanguage(
   uid: string,
   nativeLanguage: string,

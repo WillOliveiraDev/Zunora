@@ -27,6 +27,15 @@ import {
   subscribeVocabulary,
   toggleReadingFavorite,
 } from '../firebase/readingService.ts';
+import {
+  deleteGuestVocabularyItem,
+  getGuestFavoriteIds,
+  getGuestReadingProgressList,
+  getGuestVocabulary,
+  GUEST_USER_ID,
+  subscribeGuestData,
+  toggleGuestFavorite,
+} from '../utils/guestStorage.ts';
 import { resolveProfileTargetLanguage } from '../services/readingApi.ts';
 import { BookCard } from '../components/reading/BookCard.tsx';
 import { BookLicenseModal } from '../components/reading/BookLicenseModal.tsx';
@@ -175,7 +184,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
   activeTab: controlledTab,
   onTabChange,
 }) => {
-  const { user, profile } = useAuth();
+  const { user, profile, isGuest, guestProfile } = useAuth();
   const { language } = useI18n();
   const t = COPY[language];
 
@@ -199,10 +208,24 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [vocabItems, setVocabItems] = useState<VocabularyItemRecord[]>([]);
 
-  const userLevel: CefrLevel = (profile?.englishLevel as CefrLevel) || 'A2';
-  const targetLanguage = resolveProfileTargetLanguage(profile?.nativeLanguage, language);
+  const activeUserId = isGuest ? GUEST_USER_ID : (user?.uid ?? '');
+  const userLevel: CefrLevel =
+    ((isGuest ? guestProfile?.englishLevel : profile?.englishLevel) as CefrLevel) || 'A2';
+  const targetLanguage = resolveProfileTargetLanguage(
+    isGuest ? guestProfile?.nativeLanguage : profile?.nativeLanguage,
+    language,
+  );
 
   useEffect(() => {
+    if (isGuest) {
+      const syncLocal = () => {
+        setProgressList(getGuestReadingProgressList());
+        setFavoriteIds(getGuestFavoriteIds());
+        setVocabItems(getGuestVocabulary());
+      };
+      syncLocal();
+      return subscribeGuestData(syncLocal);
+    }
     if (!user?.uid) return;
     const unsubProgress = subscribeReadingProgress(user.uid, setProgressList);
     const unsubFavs = subscribeReadingFavorites(user.uid, setFavoriteIds);
@@ -212,7 +235,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       unsubFavs();
       unsubVocab();
     };
-  }, [user?.uid]);
+  }, [isGuest, user?.uid]);
 
   const progressMap = useMemo(() => {
     const map = new Map<string, ReadingProgressRecord>();
@@ -223,6 +246,10 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
   }, [progressList]);
 
   const handleToggleFavorite = (book: BookMetadata) => {
+    if (isGuest) {
+      toggleGuestFavorite(book.id);
+      return;
+    }
     if (!user?.uid) return;
     const current = favoriteIds.has(book.id);
     // Optimistic update
@@ -244,6 +271,10 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
   };
 
   const handleDeleteVocab = (vocabId: string) => {
+    if (isGuest) {
+      deleteGuestVocabularyItem(vocabId);
+      return;
+    }
     void deleteVocabularyItem(vocabId).catch(() => {});
   };
 
@@ -626,11 +657,12 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       )}
 
       {/* Digital Book Reader Overlay */}
-      {activeBook && user?.uid && (
+      {activeBook && activeUserId && (
         <BookReader
           key={activeBook.id}
           book={activeBook}
-          userId={user.uid}
+          userId={activeUserId}
+          isGuest={isGuest}
           targetLanguage={targetLanguage}
           language={language}
           initialProgress={progressMap.get(activeBook.id)}

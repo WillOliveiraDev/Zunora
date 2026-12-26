@@ -184,33 +184,38 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const userRequestTimestamps = new Map<string, number[]>();
 
-function checkRateLimit(uid: string): { allowed: boolean; retryAfterSec?: number } {
+function checkRateLimit(
+  key: string,
+  limits: { perMinute?: number; perHour?: number } = {},
+): { allowed: boolean; retryAfterSec?: number } {
+  const maxMinute = limits.perMinute ?? RATE_LIMIT_MINUTE;
+  const maxHour = limits.perHour ?? RATE_LIMIT_HOUR;
   const now = Date.now();
-  const prev = userRequestTimestamps.get(uid) ?? [];
+  const prev = userRequestTimestamps.get(key) ?? [];
   const recentHour = prev.filter((ts) => now - ts < HOUR_MS);
 
-  if (recentHour.length >= RATE_LIMIT_HOUR) {
+  if (recentHour.length >= maxHour) {
     const oldest = recentHour[0];
     return { allowed: false, retryAfterSec: Math.ceil((oldest + HOUR_MS - now) / 1000) };
   }
 
   const recentMinute = recentHour.filter((ts) => now - ts < MINUTE_MS);
-  if (recentMinute.length >= RATE_LIMIT_MINUTE) {
+  if (recentMinute.length >= maxMinute) {
     const oldest = recentMinute[0];
     return { allowed: false, retryAfterSec: Math.ceil((oldest + MINUTE_MS - now) / 1000) };
   }
 
   recentHour.push(now);
-  userRequestTimestamps.set(uid, recentHour);
+  userRequestTimestamps.set(key, recentHour);
 
   // Opportunistic bounded cleanup
   if (userRequestTimestamps.size > 2000) {
-    for (const [key, list] of userRequestTimestamps.entries()) {
+    for (const [k, list] of userRequestTimestamps.entries()) {
       const kept = list.filter((ts) => now - ts < HOUR_MS);
       if (kept.length === 0) {
-        userRequestTimestamps.delete(key);
+        userRequestTimestamps.delete(k);
       } else {
-        userRequestTimestamps.set(key, kept);
+        userRequestTimestamps.set(k, kept);
       }
     }
   }
@@ -675,28 +680,35 @@ app.get('/api/reading/book/:gutenbergId', async (req: Request, res: Response) =>
 // ---------- Reading Library: Contextual Word Translation ----------
 
 app.post('/api/reading/translate', async (req: Request, res: Response) => {
+  const hasAuthHeader = typeof req.headers.authorization === 'string' && req.headers.authorization.trim().length > 0;
   let uid: string | null = null;
-  try {
-    uid = await verifyFirebaseIdToken(req.headers.authorization);
-  } catch {
-    res.status(503).json({
-      ok: false,
-      code: 'auth_unavailable',
-      error: 'Não foi possível validar sua sessão agora. Tente novamente.',
-    });
-    return;
+
+  if (hasAuthHeader) {
+    try {
+      uid = await verifyFirebaseIdToken(req.headers.authorization);
+    } catch {
+      res.status(503).json({
+        ok: false,
+        code: 'auth_unavailable',
+        error: 'Não foi possível validar sua sessão agora. Tente novamente.',
+      });
+      return;
+    }
+
+    if (!uid) {
+      res.status(401).json({
+        ok: false,
+        code: 'unauthorized',
+        error: 'Sessão inválida ou expirada. Faça login novamente para traduzir palavras.',
+      });
+      return;
+    }
   }
 
-  if (!uid) {
-    res.status(401).json({
-      ok: false,
-      code: 'unauthorized',
-      error: 'Sessão inválida ou expirada. Faça login novamente para traduzir palavras.',
-    });
-    return;
-  }
-
-  const rate = checkRateLimit(uid);
+  const rateKey = uid ? `uid:${uid}` : `guest:${req.ip || 'unknown'}`;
+  const rate = uid
+    ? checkRateLimit(rateKey)
+    : checkRateLimit(rateKey, { perMinute: 12, perHour: 60 });
   if (!rate.allowed) {
     if (rate.retryAfterSec) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
@@ -736,7 +748,7 @@ app.post('/api/reading/translate', async (req: Request, res: Response) => {
       bookTitle,
       targetLanguage,
       uiLanguage,
-      apiKey: process.env.GEMINI_API_KEY?.trim(),
+      apiKey: uid ? process.env.GEMINI_API_KEY?.trim() : undefined,
     });
     res.json({ ok: true, result });
   } catch (err: unknown) {

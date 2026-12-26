@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { BookOpen, MessageSquare, Moon, ShieldCheck, Sparkles, Sun } from 'lucide-react';
+import { BookOpen, HardDrive, MessageSquare, Moon, ShieldCheck, Sparkles, Sun, UserPlus } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext.tsx';
 import { useI18n } from '../contexts/I18nContext.tsx';
 import { useTheme } from '../contexts/ThemeContext.tsx';
 import { InterfaceLanguage } from '../types/user.ts';
 import { ZunoraLogo } from '../components/brand/ZunoraLogo.tsx';
+import { GuestProfileModal } from '../components/guest/GuestProfileModal.tsx';
 import { extractSafeAuthErrorCode } from '../firebase/authDiagnostics.ts';
+import { hasGuestDataToMigrate } from '../utils/guestStorage.ts';
 
 const HERO_IMAGE = '/src/assets/images/reading_editorial_desk_1797868263940.jpg';
 
@@ -20,12 +22,33 @@ interface AuthPageProps {
 }
 
 export function AuthPage({ notice }: AuthPageProps = {}) {
-  const { signInWithGoogle } = useAuth();
+  const { signInWithGoogle, createAnonymousAccount, enterAsGuest, guestProfile } = useAuth();
   const { t, language, setLanguage } = useI18n();
   const { theme, toggleTheme } = useTheme();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
+  const hasSavedGuest = hasGuestDataToMigrate();
+
+  const guestCopy =
+    language === 'pt'
+      ? {
+          divider: 'ou explore sem login',
+          createLocal: 'Criar perfil sem login',
+          resumeNote: 'Perfil ou leitura local salvos neste navegador.',
+        }
+      : language === 'es'
+        ? {
+            divider: 'o explora sin iniciar sesión',
+            createLocal: 'Crear perfil sin iniciar sesión',
+            resumeNote: 'Perfil o lectura local guardados en este navegador.',
+          }
+        : {
+            divider: 'or explore without signing in',
+            createLocal: 'Create profile without login',
+            resumeNote: 'Local profile or reading progress saved in this browser.',
+          };
 
   const handleGoogleLogin = async () => {
     setSubmitting(true);
@@ -135,6 +158,33 @@ export function AuthPage({ notice }: AuthPageProps = {}) {
                 </span>
               </button>
 
+              <div className="pt-2 space-y-2.5 max-w-[440px]">
+                <div className="flex items-center gap-3">
+                  <div className="h-px flex-1 bg-slate-200 dark:bg-navy-700/80" />
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    {guestCopy.divider}
+                  </span>
+                  <div className="h-px flex-1 bg-slate-200 dark:bg-navy-700/80" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setGuestModalOpen(true)}
+                  disabled={submitting}
+                  className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-navy-700 bg-white dark:bg-navy-900 hover:bg-slate-50 dark:hover:bg-navy-800 text-slate-800 dark:text-slate-200 text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 active:scale-[0.98]"
+                >
+                  <UserPlus className="w-4 h-4 text-[#713CEB] dark:text-[#A78BFA] shrink-0" />
+                  <span className="whitespace-nowrap">{guestCopy.createLocal}</span>
+                </button>
+
+                {hasSavedGuest && (
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                    <HardDrive className="w-3.5 h-3.5 shrink-0" />
+                    <span>{guestCopy.resumeNote}</span>
+                  </p>
+                )}
+              </div>
+
               {error && (
                 <p
                   role="alert"
@@ -206,6 +256,40 @@ export function AuthPage({ notice }: AuthPageProps = {}) {
           </div>
         </div>
       </main>
+
+      <GuestProfileModal
+        open={guestModalOpen}
+        initialProfile={guestProfile}
+        onClose={() => setGuestModalOpen(false)}
+        onSave={async (data) => {
+          try {
+            await createAnonymousAccount({
+              displayName: data.displayName,
+              username: data.username,
+              avatarDataUrl: data.avatarDataUrl,
+              englishLevel: data.englishLevel,
+              nativeLanguage: data.nativeLanguage,
+            });
+            setGuestModalOpen(false);
+          } catch (err: unknown) {
+            const code = extractSafeAuthErrorCode(err);
+            if (
+              code === 'auth/operation-not-allowed' ||
+              code === 'auth/admin-restricted-operation'
+            ) {
+              // Anonymous Auth isn't toggled on in Firebase Console yet — keep the user moving smoothly with their local profile for reading!
+              enterAsGuest({
+                ...data,
+                interfaceLanguage: language,
+                themePreference: theme,
+              });
+              setGuestModalOpen(false);
+              return;
+            }
+            throw err;
+          }
+        }}
+      />
     </div>
   );
 }

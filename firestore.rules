@@ -21,7 +21,10 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'anonymous'
+      );
     }
 
     function isValidId(id) {
@@ -249,8 +252,10 @@ service cloud.firestore {
         ]) &&
         isValidUid(data.userId) &&
         data.userId == request.auth.uid &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
-        data.email == request.auth.token.email &&
+        (
+          (request.auth.token.firebase.sign_in_provider == 'anonymous' && data.email == '') ||
+          (data.email is string && data.email.size() >= 3 && data.email.size() <= 180 && data.email == request.auth.token.email)
+        ) &&
         data.interfaceLanguage in ['pt', 'en', 'es'] &&
         data.themePreference in ['dark', 'light'] &&
         data.readingArticlesRead is number && data.readingArticlesRead >= 0 && data.readingArticlesRead <= 100000 &&
@@ -506,7 +511,10 @@ service cloud.firestore {
         isValidUid(userId) &&
         isValidUserAccount(incoming()) &&
         incoming().userId == existing().userId &&
-        incoming().email == existing().email &&
+        (
+          incoming().email == existing().email ||
+          (existing().email == '' && incoming().email == request.auth.token.email)
+        ) &&
         incoming().createdAt == existing().createdAt &&
         incoming().readingArticlesRead == existing().readingArticlesRead &&
         incoming().readingMinutesTotal == existing().readingMinutesTotal &&
@@ -516,6 +524,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'interfaceLanguage',
           'themePreference',
+          'email',
           'updatedAt'
         ]);
 
