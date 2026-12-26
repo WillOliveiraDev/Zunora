@@ -1,0 +1,21 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Route book chapter API requests to the Netlify Function BEFORE the SPA fallback
+[[redirects]]
+  from = "/api/reading/book/:gutenbergId"
+  to = "/.netlify/functions/reading-book?gutenbergId=:gutenbergId"
+  status = 200
+  force = true
+
+# SPA fallback for client-side routes (e.g., /@username)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

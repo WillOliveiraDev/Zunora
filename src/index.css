@@ -1,0 +1,430 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #090D18;
+  --color-navy-900: #111827;
+  --color-navy-850: #131D31;
+  --color-navy-800: #101B3A;
+  --color-navy-700: #1E2C4D;
+
+  --color-zunora-deep: #101B3A;
+  --color-zunora-blue: #315BDB;
+  --color-zunora-blue-bright: #426BFF;
+  --color-zunora-purple: #713CEB;
+  --color-zunora-purple-light: #9565F5;
+  --color-zunora-ink: #F5F6FA;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  body {
+    overflow-x: hidden;
+    transition: background-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+                color 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  :root {
+    --bg-surface: #ffffff;
+    --bg-surface-hover: #f8fafc;
+    --bg-elevated: #f1f5f9;
+    --border-subtle: #e2e8f0;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --accent-blue: #315bdb;
+    --accent-purple: #713ceb;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --bg-surface: #0f172a;
+    --bg-surface-hover: #162038;
+    --bg-elevated: #1e2c4d;
+    --border-subtle: rgba(148, 163, 184, 0.16);
+    --text-primary: #f5f6fa;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --accent-blue: #426bff;
+    --accent-purple: #9565f5;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+}
+
+/* =====================================================
+   Compositor-Only Motion System (transform + opacity)
+   ===================================================== */
+
+/* Page route transitions */
+@keyframes ineng-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Logo splash: slightly enlarged -> settled size */
+@keyframes ineng-splash-mark {
+  0% {
+    opacity: 0;
+    transform: scale(1.12) translateY(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.99) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ineng-splash-word {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ineng-splash-line {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ineng-splash-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+/* Modal enter & exit */
+@keyframes ineng-backdrop-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ineng-backdrop-exit {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes ineng-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ineng-modal-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+/* Toast notifications */
+@keyframes ineng-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ineng-toast-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+
+/* Chat message entrance */
+@keyframes ineng-msg-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Active nav indicator pop */
+@keyframes ineng-indicator-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+/* Subtle opacity shimmer for skeletons (no layout shifts) */
+@keyframes ineng-skeleton-fade {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
+}
+
+/* Tab press feedback */
+@keyframes ineng-icon-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(0.88); }
+  100% { transform: scale(1); }
+}
+
+.animate-page-enter {
+  animation: ineng-page-enter 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-splash-mark {
+  animation: ineng-splash-mark 560ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
+}
+
+.animate-splash-word {
+  animation: ineng-splash-word 500ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+}
+
+.animate-splash-line {
+  transform-origin: center;
+  animation: ineng-splash-line 520ms cubic-bezier(0.16, 1, 0.3, 1) 300ms both;
+}
+
+.animate-splash-exit {
+  animation: ineng-splash-exit 340ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.animate-backdrop-enter {
+  animation: ineng-backdrop-enter 180ms ease-out both;
+}
+
+.animate-backdrop-exit {
+  animation: ineng-backdrop-exit 180ms ease-in both;
+}
+
+.animate-modal-enter {
+  animation: ineng-modal-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-exit {
+  animation: ineng-modal-exit 170ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-toast-enter {
+  animation: ineng-toast-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-exit {
+  animation: ineng-toast-exit 190ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-msg-enter {
+  animation: ineng-msg-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-nav-indicator {
+  transform-origin: center;
+  animation: ineng-indicator-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-skeleton {
+  animation: ineng-skeleton-fade 1.6s ease-in-out infinite;
+}
+
+.animate-icon-pop {
+  animation: ineng-icon-pop 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Interactive surface micro-elevation with subtle blue/purple highlight */
+.surface-interactive {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.surface-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px -12px rgba(49, 91, 219, 0.16), 0 4px 12px -6px rgba(113, 60, 235, 0.1);
+}
+
+.dark .surface-interactive:hover {
+  border-color: rgba(149, 101, 245, 0.32);
+  box-shadow: 0 12px 32px -12px rgba(66, 107, 255, 0.2), 0 4px 14px -6px rgba(113, 60, 235, 0.18);
+}
+
+.surface-interactive:active {
+  transform: translateY(0) scale(0.995);
+}
+
+/* Zunora brand helpers — restrained blue to purple accents */
+.zunora-btn-primary {
+  background-image: linear-gradient(135deg, #315BDB 0%, #524CE6 55%, #713CEB 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 20px -8px rgba(113, 60, 235, 0.45);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+              filter 180ms cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 180ms ease;
+}
+
+.zunora-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+  box-shadow: 0 10px 26px -8px rgba(113, 60, 235, 0.55), 0 2px 10px -4px rgba(66, 107, 255, 0.4);
+}
+
+.zunora-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.zunora-accent-bar {
+  background-image: linear-gradient(90deg, #426BFF 0%, #713CEB 65%, #9565F5 100%);
+}
+
+.zunora-accent-bar-v {
+  background-image: linear-gradient(180deg, #426BFF 0%, #713CEB 100%);
+}
+
+.zunora-text-gradient {
+  background-image: linear-gradient(110deg, #426BFF 0%, #713CEB 58%, #9565F5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Scroll reveal helper (runs once) */
+.reveal-item {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1),
+              transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.reveal-item.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-page-enter,
+  .animate-splash-mark,
+  .animate-splash-word,
+  .animate-splash-line,
+  .animate-splash-exit,
+  .animate-backdrop-enter,
+  .animate-backdrop-exit,
+  .animate-modal-enter,
+  .animate-modal-exit,
+  .animate-toast-enter,
+  .animate-toast-exit,
+  .animate-msg-enter,
+  .animate-nav-indicator,
+  .animate-skeleton,
+  .animate-icon-pop {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .surface-interactive:hover,
+  .surface-interactive:active {
+    transform: none !important;
+  }
+
+  .reveal-item {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.55);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+/* Fullscreen reader height with progressive fallback for older mobile browsers */
+.reader-fullscreen {
+  height: 100vh;
+  height: 100svh;
+  height: 100dvh;
+}

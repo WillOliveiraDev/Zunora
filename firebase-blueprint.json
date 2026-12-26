@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public-safe learner profile for Discover and chat without PII such as email.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-z0-9_]{3,20}$" },
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-z0-9_]{3,20}$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "hasCustomAvatar": { "type": "boolean" },
+        "avatarUpdatedAt": { "type": "number" },
+        "country": { "type": "string", "maxLength": 64 },
+        "nativeLanguage": { "type": "string", "maxLength": 48 },
+        "englishLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "interests": { "type": "array" },
+        "bio": { "type": "string", "maxLength": 400 },
+        "learningGoals": { "type": "string", "maxLength": 300 },
+        "patientConversations": { "type": "boolean" },
+        "availability": { "type": "string", "enum": ["open", "busy", "away"] },
+        "messagePrivacy": { "type": "string", "enum": ["everyone", "friends"] },
+        "showOnlineStatus": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "displayName", "country", "nativeLanguage", "englishLevel",
+        "interests", "bio", "learningGoals", "patientConversations",
+        "availability", "onboardingCompleted", "createdAt", "updatedAt"
+      ]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private owner-only account settings, email PII, and activity counters.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "interfaceLanguage": { "type": "string", "enum": ["pt", "en", "es"] },
+        "themePreference": { "type": "string", "enum": ["dark", "light"] },
+        "readingArticlesRead": { "type": "number" },
+        "readingMinutesTotal": { "type": "number" },
+        "savedWordsCount": { "type": "number" },
+        "conversationsStarted": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "email", "interfaceLanguage", "themePreference",
+        "readingArticlesRead", "readingMinutesTotal", "savedWordsCount",
+        "conversationsStarted", "createdAt", "updatedAt"
+      ]
+    },
+    "UserAvatar": {
+      "title": "UserAvatar",
+      "description": "Compressed custom avatar data URL isolated from compact profile documents.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "maxLength": 260000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "dataUrl", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request linking two learner UIDs.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "fromUid", "toUid", "status", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private 1-to-1 text conversation metadata with deterministic sorted ID.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantIds": { "type": "array" },
+        "userOneId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userTwoId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastMessageText": { "type": "string", "maxLength": 280 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageType": { "type": "string", "enum": ["none", "text", "audio", "deleted", "image"] },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "userOneUnread": { "type": "number" },
+        "userTwoUnread": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "conversationId", "participantIds", "userOneId", "userTwoId",
+        "lastMessageText", "lastMessageSenderId", "lastMessageType",
+        "lastMessageAt", "userOneUnread", "userTwoUnread", "createdAt", "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual text or voice audio message inside a private conversation, supporting per-user and everyone deletion.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["text", "audio", "image"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "audioId": { "type": "string", "maxLength": 128 },
+        "audioDurationSec": { "type": "number" },
+        "deletedForEveryone": { "type": "boolean" },
+        "deletedAt": { "type": "string", "format": "date-time" },
+        "deletedFor": { "type": "array" },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "readAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "messageId", "conversationId", "senderId", "type", "text",
+        "status", "createdAt"
+      ]
+    },
+    "ChatAudio": {
+      "title": "ChatAudio",
+      "description": "Voice audio recording attached to a chat message, accessible only to conversation participants and deletable by the sender.",
+      "type": "object",
+      "properties": {
+        "audioId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "enum": ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg"] },
+        "durationSec": { "type": "number", "minimum": 0, "maximum": 120 },
+        "dataUrl": { "type": "string", "maxLength": 725000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["audioId", "conversationId", "senderId", "mimeType", "durationSec", "dataUrl", "createdAt"]
+    },
+    "UserBlock": {
+      "title": "UserBlock",
+      "description": "Block record owned by the blocker user.",
+      "type": "object",
+      "properties": {
+        "blockId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockId", "blockerId", "blockedId", "createdAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Atomic unique reservation mapping normalized lowercase @username to userId.",
+      "type": "object",
+      "properties": {
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-z0-9_]{3,20}$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["usernameLower", "userId", "createdAt"]
+    },
+    "ReadingProgress": {
+      "title": "ReadingProgress",
+      "description": "Per-user reading progress and chapter position for a public-domain book.",
+      "type": "object",
+      "properties": {
+        "progressId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chapterIndex": { "type": "number" },
+        "chapterTitle": { "type": "string", "maxLength": 200 },
+        "scrollPercent": { "type": "number" },
+        "percentComplete": { "type": "number" },
+        "totalChapters": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "lastReadAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "progressId", "userId", "bookId", "chapterIndex", "chapterTitle",
+        "scrollPercent", "percentComplete", "totalChapters", "completed",
+        "lastReadAt", "updatedAt"
+      ]
+    },
+    "ReadingFavorite": {
+      "title": "ReadingFavorite",
+      "description": "Bookmarked favorite book owned by a learner.",
+      "type": "object",
+      "properties": {
+        "favoriteId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["favoriteId", "userId", "bookId", "createdAt"]
+    },
+    "VocabularyItem": {
+      "title": "VocabularyItem",
+      "description": "Saved word from a book with contextual translation, example, and source sentence.",
+      "type": "object",
+      "properties": {
+        "vocabId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "word": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "normalizedWord": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lemma": { "type": "string", "maxLength": 80 },
+        "translation": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetLanguage": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "partOfSpeech": { "type": "string", "maxLength": 64 },
+        "phonetic": { "type": "string", "maxLength": 80 },
+        "audioUrl": { "type": "string", "maxLength": 512 },
+        "contextMeaning": { "type": "string", "maxLength": 500 },
+        "example": { "type": "string", "maxLength": 400 },
+        "bookId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sentence": { "type": "string", "maxLength": 700 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "vocabId", "userId", "word", "normalizedWord", "translation",
+        "targetLanguage", "partOfSpeech", "contextMeaning", "example",
+        "bookId", "bookTitle", "sentence", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public learner profiles discoverable by signed-in users without PII."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique lowercase username registry enforcing case-insensitive uniqueness."
+    },
+    "/userAccounts/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Strictly private owner-only account settings and email PII."
+    },
+    "/userAvatars/{userId}": {
+      "schema": { "$ref": "#/entities/UserAvatar" },
+      "description": "Compressed custom avatar images isolated from profile metadata."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Pending, accepted, or declined friend requests between learners."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private 1-to-1 text conversations."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time message stream inside each conversation."
+    },
+    "/chatAudios/{audioId}": {
+      "schema": { "$ref": "#/entities/ChatAudio" },
+      "description": "Voice audio clips accessible only to conversation participants and deletable by the sender."
+    },
+    "/userBlocks/{blockId}": {
+      "schema": { "$ref": "#/entities/UserBlock" },
+      "description": "User block list managed privately by each user."
+    },
+    "/readingProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/ReadingProgress" },
+      "description": "Per-user reading position and completion tracking for library books."
+    },
+    "/readingFavorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/ReadingFavorite" },
+      "description": "Per-user favorite book bookmarks."
+    },
+    "/userVocabulary/{vocabId}": {
+      "schema": { "$ref": "#/entities/VocabularyItem" },
+      "description": "Per-user personal vocabulary saved from books during reading."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Zunora",
+  "description": "Learn English by reading real books, discovering stories, building your vocabulary, and connecting with people around the world.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

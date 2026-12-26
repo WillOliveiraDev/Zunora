@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Zunora">
+  <defs>
+    <linearGradient id="zunoraGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#426BFF" />
+      <stop offset="55%" stop-color="#713CEB" />
+      <stop offset="100%" stop-color="#9565F5" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="#090D18" />
+  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="url(#zunoraGrad)" stroke-opacity="0.35" stroke-width="2" />
+  <path
+    d="M17 17h30v7.8L29.6 39.2H47V47H17v-7.8l17.4-14.4H17V17Z"
+    fill="url(#zunoraGrad)"
+  />
+</svg>

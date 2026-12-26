@@ -1,0 +1,934 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global hardened helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUid(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidOptionalPhotoUrl(data) {
+      return !('photoURL' in data) || (
+        data.photoURL is string &&
+        data.photoURL.size() <= 512 &&
+        (data.photoURL == '' || data.photoURL.matches('^https://.*'))
+      );
+    }
+
+    function isValidInterestsList(listData) {
+      return listData is list &&
+        listData.size() <= 10 &&
+        (listData.size() == 0 || (listData[0] is string && listData[0].size() >= 1 && listData[0].size() <= 32));
+    }
+
+    function isValidImageDataUrl(val, maxSize) {
+      return val is string &&
+        val.size() >= 32 &&
+        val.size() <= maxSize &&
+        val.matches('^data:image/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidAudioDataUrl(val, maxSize) {
+      return val is string &&
+        val.size() >= 32 &&
+        val.size() <= maxSize &&
+        val.matches('^data:audio/(webm|mp4|ogg|mpeg);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidUsername(val) {
+      return val is string &&
+        val.matches('^[a-z0-9_]{3,20}$') &&
+        !val.matches('^_+$');
+    }
+
+    function isValidUsernameClaim(data, usernameLower) {
+      return data is map &&
+        data.keys().hasAll(['usernameLower', 'userId', 'createdAt']) &&
+        data.keys().hasOnly(['usernameLower', 'userId', 'createdAt']) &&
+        isValidUsername(usernameLower) &&
+        data.usernameLower == usernameLower &&
+        isValidUid(data.userId) &&
+        data.createdAt is timestamp;
+    }
+
+    function sortedPairId(uidA, uidB) {
+      return uidA < uidB ? uidA + '_' + uidB : uidB + '_' + uidA;
+    }
+
+    function isPairMemberById(pairId) {
+      return isSignedIn() && (
+        pairId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$') ||
+        pairId.matches('^[a-zA-Z0-9_\\-]+_' + request.auth.uid + '$')
+      );
+    }
+
+    function isBlockedBy(otherUid) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/userBlocks/$(otherUid + '_' + request.auth.uid));
+    }
+
+    function hasBlocked(otherUid) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/userBlocks/$(request.auth.uid + '_' + otherUid));
+    }
+
+    function areFriends(uidA, uidB) {
+      return exists(/databases/$(database)/documents/friendRequests/$(sortedPairId(uidA, uidB))) &&
+        get(/databases/$(database)/documents/friendRequests/$(sortedPairId(uidA, uidB))).data.status == 'accepted';
+    }
+
+    function canStartConversationWith(targetUid, convId) {
+      return !isBlockedBy(targetUid) &&
+        !hasBlocked(targetUid) &&
+        exists(/databases/$(database)/documents/publicProfiles/$(targetUid)) &&
+        (
+          !('messagePrivacy' in get(/databases/$(database)/documents/publicProfiles/$(targetUid)).data) ||
+          get(/databases/$(database)/documents/publicProfiles/$(targetUid)).data.messagePrivacy == 'everyone' ||
+          areFriends(request.auth.uid, targetUid) ||
+          (
+            exists(/databases/$(database)/documents/friendRequests/$(convId)) &&
+            get(/databases/$(database)/documents/friendRequests/$(convId)).data.status == 'accepted'
+          )
+        );
+    }
+
+    function isConversationParticipant(conversationId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+    }
+
+    function canSendInConversation(conversationId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds &&
+        !isBlockedBy(
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.userOneId == request.auth.uid
+            ? get(/databases/$(database)/documents/conversations/$(conversationId)).data.userTwoId
+            : get(/databases/$(database)/documents/conversations/$(conversationId)).data.userOneId
+        ) &&
+        !hasBlocked(
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.userOneId == request.auth.uid
+            ? get(/databases/$(database)/documents/conversations/$(conversationId)).data.userTwoId
+            : get(/databases/$(database)/documents/conversations/$(conversationId)).data.userOneId
+        );
+    }
+
+    // --- Validation Blueprint: PublicProfile ---
+    function isValidPublicProfile(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'userId',
+          'displayName',
+          'country',
+          'nativeLanguage',
+          'englishLevel',
+          'interests',
+          'bio',
+          'learningGoals',
+          'patientConversations',
+          'availability',
+          'onboardingCompleted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'username',
+          'usernameLower',
+          'displayName',
+          'photoURL',
+          'hasCustomAvatar',
+          'avatarUpdatedAt',
+          'country',
+          'nativeLanguage',
+          'englishLevel',
+          'interests',
+          'bio',
+          'learningGoals',
+          'patientConversations',
+          'availability',
+          'messagePrivacy',
+          'showOnlineStatus',
+          'onboardingCompleted',
+          'lastSeenAt',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidUid(data.userId) &&
+        data.userId == request.auth.uid &&
+        (
+          (!('username' in data) && !('usernameLower' in data)) ||
+          (
+            'username' in data &&
+            'usernameLower' in data &&
+            isValidUsername(data.username) &&
+            isValidUsername(data.usernameLower) &&
+            data.username == data.usernameLower
+          )
+        ) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
+        isValidOptionalPhotoUrl(data) &&
+        (!('hasCustomAvatar' in data) || data.hasCustomAvatar is bool) &&
+        (!('avatarUpdatedAt' in data) || (data.avatarUpdatedAt is number && data.avatarUpdatedAt >= 0)) &&
+        data.country is string && data.country.size() <= 64 &&
+        data.nativeLanguage is string && data.nativeLanguage.size() <= 48 &&
+        data.englishLevel in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] &&
+        isValidInterestsList(data.interests) &&
+        data.bio is string && data.bio.size() <= 400 &&
+        data.learningGoals is string && data.learningGoals.size() <= 300 &&
+        data.patientConversations is bool &&
+        data.availability in ['open', 'busy', 'away'] &&
+        (!('messagePrivacy' in data) || data.messagePrivacy in ['everyone', 'friends']) &&
+        (!('showOnlineStatus' in data) || data.showOnlineStatus is bool) &&
+        data.onboardingCompleted is bool &&
+        (!('lastSeenAt' in data) || data.lastSeenAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: UserAccount (PII & private preferences) ---
+    function isValidUserAccount(data) {
+      return data is map &&
+        data.keys().hasAll([
+          'userId',
+          'email',
+          'interfaceLanguage',
+          'themePreference',
+          'readingArticlesRead',
+          'readingMinutesTotal',
+          'savedWordsCount',
+          'conversationsStarted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'email',
+          'interfaceLanguage',
+          'themePreference',
+          'readingArticlesRead',
+          'readingMinutesTotal',
+          'savedWordsCount',
+          'conversationsStarted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidUid(data.userId) &&
+        data.userId == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.email == request.auth.token.email &&
+        data.interfaceLanguage in ['pt', 'en', 'es'] &&
+        data.themePreference in ['dark', 'light'] &&
+        data.readingArticlesRead is number && data.readingArticlesRead >= 0 && data.readingArticlesRead <= 100000 &&
+        data.readingMinutesTotal is number && data.readingMinutesTotal >= 0 && data.readingMinutesTotal <= 1000000 &&
+        data.savedWordsCount is number && data.savedWordsCount >= 0 && data.savedWordsCount <= 100000 &&
+        data.conversationsStarted is number && data.conversationsStarted >= 0 && data.conversationsStarted <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: UserAvatar ---
+    function isValidUserAvatar(data, userId) {
+      return data is map &&
+        data.keys().hasAll(['userId', 'dataUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'dataUrl', 'updatedAt']) &&
+        isValidUid(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        isValidImageDataUrl(data.dataUrl, 260000) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: FriendRequest ---
+    function isValidFriendRequest(data, requestId) {
+      return data is map &&
+        data.keys().hasAll(['requestId', 'fromUid', 'toUid', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['requestId', 'fromUid', 'toUid', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.requestId) &&
+        data.requestId == requestId &&
+        isValidUid(data.fromUid) &&
+        isValidUid(data.toUid) &&
+        data.fromUid != data.toUid &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: Conversation ---
+    function isValidConversation(data, conversationId) {
+      return data is map &&
+        data.keys().hasAll([
+          'conversationId',
+          'participantIds',
+          'userOneId',
+          'userTwoId',
+          'lastMessageText',
+          'lastMessageSenderId',
+          'lastMessageType',
+          'lastMessageAt',
+          'userOneUnread',
+          'userTwoUnread',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'conversationId',
+          'participantIds',
+          'userOneId',
+          'userTwoId',
+          'lastMessageText',
+          'lastMessageSenderId',
+          'lastMessageType',
+          'lastMessageAt',
+          'userOneUnread',
+          'userTwoUnread',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.conversationId) &&
+        data.conversationId == conversationId &&
+        isValidUid(data.userOneId) &&
+        isValidUid(data.userTwoId) &&
+        data.userOneId != data.userTwoId &&
+        data.participantIds is list &&
+        data.participantIds.size() == 2 &&
+        data.participantIds.hasAll([data.userOneId, data.userTwoId]) &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 280 &&
+        data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128 &&
+        data.lastMessageType in ['none', 'text', 'audio', 'deleted', 'image'] &&
+        data.lastMessageAt is timestamp &&
+        data.userOneUnread is number && data.userOneUnread >= 0 && data.userOneUnread <= 100000 &&
+        data.userTwoUnread is number && data.userTwoUnread >= 0 && data.userTwoUnread <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Validation Blueprint: ChatMessage ---
+    function isValidChatMessage(data, conversationId, messageId) {
+      return data is map &&
+        data.keys().hasAll([
+          'messageId',
+          'conversationId',
+          'senderId',
+          'type',
+          'text',
+          'status',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'messageId',
+          'conversationId',
+          'senderId',
+          'type',
+          'text',
+          'imageId',
+          'audioId',
+          'audioDurationSec',
+          'deletedForEveryone',
+          'deletedAt',
+          'deletedFor',
+          'status',
+          'createdAt',
+          'readAt'
+        ]) &&
+        isValidUid(data.messageId) &&
+        data.messageId == messageId &&
+        isValidId(data.conversationId) &&
+        data.conversationId == conversationId &&
+        isValidUid(data.senderId) &&
+        data.type in ['text', 'audio', 'image'] &&
+        data.text is string && data.text.size() <= 2000 &&
+        (!('imageId' in data) || (data.imageId is string && data.imageId.size() <= 128 && data.imageId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('audioId' in data) || (data.audioId is string && data.audioId.size() <= 128 && data.audioId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('audioDurationSec' in data) || (data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 120)) &&
+        (!('deletedForEveryone' in data) || data.deletedForEveryone is bool) &&
+        (!('deletedAt' in data) || data.deletedAt is timestamp) &&
+        (!('deletedFor' in data) || (data.deletedFor is list && data.deletedFor.size() <= 2)) &&
+        data.status in ['sent', 'delivered', 'read'] &&
+        data.createdAt is timestamp &&
+        (!('readAt' in data) || data.readAt is timestamp);
+    }
+
+    // --- Validation Blueprint: ChatAudio ---
+    function isValidChatAudio(data, audioId) {
+      return data is map &&
+        data.keys().hasAll(['audioId', 'conversationId', 'senderId', 'mimeType', 'durationSec', 'dataUrl', 'createdAt']) &&
+        data.keys().hasOnly(['audioId', 'conversationId', 'senderId', 'mimeType', 'durationSec', 'dataUrl', 'createdAt']) &&
+        isValidUid(data.audioId) &&
+        data.audioId == audioId &&
+        isValidId(data.conversationId) &&
+        isValidUid(data.senderId) &&
+        data.senderId == request.auth.uid &&
+        data.mimeType in ['audio/webm', 'audio/mp4', 'audio/ogg', 'audio/mpeg'] &&
+        data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 120 &&
+        isValidAudioDataUrl(data.dataUrl, 725000) &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Validation Blueprint: UserBlock ---
+    function isValidUserBlock(data, blockId) {
+      return data is map &&
+        data.keys().hasAll(['blockId', 'blockerId', 'blockedId', 'createdAt']) &&
+        data.keys().hasOnly(['blockId', 'blockerId', 'blockedId', 'createdAt']) &&
+        isValidId(data.blockId) &&
+        data.blockId == blockId &&
+        isValidUid(data.blockerId) &&
+        isValidUid(data.blockedId) &&
+        data.blockerId == request.auth.uid &&
+        data.blockerId != data.blockedId &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: /publicProfiles/{userId} (PII-free, discoverable) ---
+    match /publicProfiles/{userId} {
+      allow get: if isValidUid(userId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.onboardingCompleted == true;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidUid(userId) &&
+        isValidPublicProfile(incoming()) &&
+        (!('usernameLower' in incoming()) || (
+          existsAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)) &&
+          getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.userId == userId
+        )) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/userAccounts/$(userId));
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidUid(userId) &&
+        isValidPublicProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (!('usernameLower' in incoming()) || (
+          existsAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)) &&
+          getAfter(/databases/$(database)/documents/usernames/$(incoming().usernameLower)).data.userId == userId
+        )) &&
+        (
+          (
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'username',
+              'usernameLower',
+              'displayName',
+              'photoURL',
+              'hasCustomAvatar',
+              'avatarUpdatedAt',
+              'country',
+              'nativeLanguage',
+              'englishLevel',
+              'interests',
+              'bio',
+              'learningGoals',
+              'patientConversations',
+              'availability',
+              'messagePrivacy',
+              'showOnlineStatus',
+              'onboardingCompleted',
+              'lastSeenAt',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            incoming().lastSeenAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastSeenAt'])
+          )
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidUid(userId);
+    }
+
+    // --- Collection: /usernames/{usernameLower} (Atomic case-insensitive uniqueness) ---
+    match /usernames/{usernameLower} {
+      allow get: if isValidUsername(usernameLower) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(incoming().userId) &&
+        isValidUsernameClaim(incoming(), usernameLower) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedOwner(existing().userId) && isValidUsername(usernameLower);
+    }
+
+    // --- Collection: /userAccounts/{userId} (Strict PII Isolation) ---
+    match /userAccounts/{userId} {
+      allow get: if isValidUid(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidUid(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().readingArticlesRead == 0 &&
+        incoming().readingMinutesTotal == 0 &&
+        incoming().savedWordsCount == 0 &&
+        incoming().conversationsStarted == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/publicProfiles/$(userId));
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidUid(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().readingArticlesRead == existing().readingArticlesRead &&
+        incoming().readingMinutesTotal == existing().readingMinutesTotal &&
+        incoming().savedWordsCount == existing().savedWordsCount &&
+        incoming().conversationsStarted == existing().conversationsStarted &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'interfaceLanguage',
+          'themePreference',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(userId) && isValidUid(userId);
+    }
+
+    // --- Collection: /userAvatars/{userId} ---
+    match /userAvatars/{userId} {
+      allow get: if isValidUid(userId) && isSignedIn();
+      allow list: if false;
+
+      allow create, update: if isVerifiedOwner(userId) &&
+        isValidUid(userId) &&
+        isValidUserAvatar(incoming(), userId) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isVerifiedOwner(userId) && isValidUid(userId);
+    }
+
+    // --- Collection: /friendRequests/{requestId} ---
+    match /friendRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        (resource == null && isPairMemberById(requestId)) ||
+        (resource != null && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid))
+      );
+      allow list: if isSignedIn() && (
+        resource.data.status == 'accepted' ||
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidFriendRequest(incoming(), requestId) &&
+        requestId == sortedPairId(incoming().fromUid, incoming().toUid) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        !isBlockedBy(incoming().toUid) &&
+        !hasBlocked(incoming().toUid) &&
+        exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUid));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidFriendRequest(incoming(), requestId) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().status == 'pending' &&
+            incoming().fromUid == existing().fromUid &&
+            incoming().toUid == existing().toUid &&
+            request.auth.uid == existing().toUid &&
+            incoming().status in ['accepted', 'declined'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().status == 'declined' &&
+            incoming().status == 'pending' &&
+            incoming().fromUid == request.auth.uid &&
+            requestId == sortedPairId(incoming().fromUid, incoming().toUid) &&
+            (incoming().toUid == existing().fromUid || incoming().toUid == existing().toUid) &&
+            incoming().toUid != request.auth.uid &&
+            !isBlockedBy(incoming().toUid) &&
+            !hasBlocked(incoming().toUid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fromUid', 'toUid', 'status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // --- Collection: /conversations/{conversationId} ---
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && (
+        (resource == null && isPairMemberById(conversationId)) ||
+        (resource != null && request.auth.uid in resource.data.participantIds)
+      );
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantIds;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(conversationId) &&
+        isValidConversation(incoming(), conversationId) &&
+        conversationId == sortedPairId(incoming().userOneId, incoming().userTwoId) &&
+        request.auth.uid in incoming().participantIds &&
+        incoming().userOneUnread == 0 &&
+        incoming().userTwoUnread == 0 &&
+        incoming().lastMessageType == 'none' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canStartConversationWith(
+          incoming().userOneId == request.auth.uid ? incoming().userTwoId : incoming().userOneId,
+          conversationId
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(conversationId) &&
+        isValidConversation(incoming(), conversationId) &&
+        request.auth.uid in existing().participantIds &&
+        incoming().conversationId == existing().conversationId &&
+        incoming().userOneId == existing().userOneId &&
+        incoming().userTwoId == existing().userTwoId &&
+        incoming().participantIds == existing().participantIds &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            incoming().lastMessageSenderId == request.auth.uid &&
+            incoming().lastMessageType in ['text', 'audio'] &&
+            incoming().lastMessageAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageText',
+              'lastMessageSenderId',
+              'lastMessageType',
+              'lastMessageAt',
+              'userOneUnread',
+              'userTwoUnread',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            existing().lastMessageSenderId == request.auth.uid &&
+            incoming().lastMessageSenderId == request.auth.uid &&
+            incoming().lastMessageType == 'deleted' &&
+            incoming().lastMessageText == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageText',
+              'lastMessageType',
+              'updatedAt'
+            ])
+          ) ||
+          (
+            (
+              (request.auth.uid == existing().userOneId && incoming().userOneUnread == 0 && incoming().userTwoUnread == existing().userTwoUnread) ||
+              (request.auth.uid == existing().userTwoId && incoming().userTwoUnread == 0 && incoming().userOneUnread == existing().userOneUnread)
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'userOneUnread',
+              'userTwoUnread',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+
+      // --- Subcollection: /conversations/{conversationId}/messages/{messageId} ---
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidUid(messageId) && isConversationParticipant(conversationId);
+        allow list: if isValidId(conversationId) && isConversationParticipant(conversationId);
+
+        allow create: if isVerifiedUser() &&
+          isValidId(conversationId) &&
+          isValidUid(messageId) &&
+          isValidChatMessage(incoming(), conversationId, messageId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().type in ['text', 'audio'] &&
+          !('imageId' in incoming()) &&
+          (!('deletedForEveryone' in incoming()) || incoming().deletedForEveryone == false) &&
+          incoming().status == 'sent' &&
+          incoming().createdAt == request.time &&
+          canSendInConversation(conversationId) &&
+          (
+            incoming().type != 'audio' || (
+              'audioId' in incoming() &&
+              incoming().audioId.size() >= 1 &&
+              existsAfter(/databases/$(database)/documents/chatAudios/$(incoming().audioId)) &&
+              getAfter(/databases/$(database)/documents/chatAudios/$(incoming().audioId)).data.senderId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/chatAudios/$(incoming().audioId)).data.conversationId == conversationId
+            )
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(conversationId) &&
+          isValidUid(messageId) &&
+          isValidChatMessage(incoming(), conversationId, messageId) &&
+          isConversationParticipant(conversationId) &&
+          incoming().messageId == existing().messageId &&
+          incoming().conversationId == existing().conversationId &&
+          incoming().senderId == existing().senderId &&
+          incoming().type == existing().type &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            // Mark delivered/read by recipient
+            (
+              existing().senderId != request.auth.uid &&
+              (!('deletedForEveryone' in existing()) || existing().deletedForEveryone == false) &&
+              incoming().text == existing().text &&
+              incoming().status in ['delivered', 'read'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'readAt'])
+            ) ||
+            // Delete for everyone (sender only — wipes text and audio/image references)
+            (
+              existing().senderId == request.auth.uid &&
+              (!('deletedForEveryone' in existing()) || existing().deletedForEveryone == false) &&
+              incoming().deletedForEveryone == true &&
+              incoming().deletedAt == request.time &&
+              incoming().text == '' &&
+              (!('audioId' in incoming()) || incoming().audioId == '') &&
+              (!('imageId' in incoming()) || incoming().imageId == '') &&
+              (!('audioDurationSec' in incoming()) || incoming().audioDurationSec == 0) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'text',
+                'audioId',
+                'imageId',
+                'audioDurationSec',
+                'deletedForEveryone',
+                'deletedAt'
+              ])
+            ) ||
+            // Delete for me (participant only — append-only UID list)
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['deletedFor']) &&
+              incoming().deletedFor is list &&
+              incoming().deletedFor.size() <= 2 &&
+              incoming().deletedFor.hasAll([request.auth.uid]) &&
+              (!('deletedFor' in existing()) || incoming().deletedFor.hasAll(existing().deletedFor))
+            )
+          );
+
+        allow delete: if false;
+      }
+    }
+
+    // --- Collection: /chatImages/{imageId} (Disabled — chat image uploads removed) ---
+    match /chatImages/{imageId} {
+      allow read, write: if false;
+    }
+
+    // --- Collection: /chatAudios/{audioId} (Voice messages — participants only, sender deletes) ---
+    match /chatAudios/{audioId} {
+      allow get: if isValidUid(audioId) && resource != null && isConversationParticipant(resource.data.conversationId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidUid(audioId) &&
+        isValidChatAudio(incoming(), audioId) &&
+        incoming().createdAt == request.time &&
+        canSendInConversation(incoming().conversationId);
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser() &&
+        isValidUid(audioId) &&
+        existing().senderId == request.auth.uid;
+    }
+
+    // --- Collection: /userBlocks/{blockId} ---
+    match /userBlocks/{blockId} {
+      allow get: if isValidId(blockId) && isSignedIn() && (
+        (resource == null && blockId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && resource.data.blockerId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && resource.data.blockerId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(blockId) &&
+        isValidUserBlock(incoming(), blockId) &&
+        incoming().createdAt == request.time;
+
+      allow delete: if isVerifiedUser() && isValidId(blockId) && existing().blockerId == request.auth.uid;
+    }
+
+    // --- Validation helpers: Reading Library ---
+    function isValidReadingProgress(data, progressId) {
+      return data is map &&
+        data.keys().hasAll([
+          'progressId', 'userId', 'bookId', 'chapterIndex', 'chapterTitle',
+          'scrollPercent', 'percentComplete', 'totalChapters', 'completed',
+          'lastReadAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'progressId', 'userId', 'bookId', 'chapterIndex', 'chapterTitle',
+          'scrollPercent', 'percentComplete', 'totalChapters', 'completed',
+          'lastReadAt', 'updatedAt'
+        ]) &&
+        data.progressId == progressId &&
+        isValidId(data.bookId) &&
+        data.bookId.size() <= 64 &&
+        data.userId == request.auth.uid &&
+        progressId == request.auth.uid + '_' + data.bookId &&
+        data.chapterIndex is int && data.chapterIndex >= 0 && data.chapterIndex <= 500 &&
+        data.chapterTitle is string && data.chapterTitle.size() <= 200 &&
+        data.scrollPercent is number && data.scrollPercent >= 0 && data.scrollPercent <= 100 &&
+        data.percentComplete is number && data.percentComplete >= 0 && data.percentComplete <= 100 &&
+        data.totalChapters is int && data.totalChapters >= 1 && data.totalChapters <= 500 &&
+        data.completed is bool &&
+        data.lastReadAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReadingFavorite(data, favoriteId) {
+      return data is map &&
+        data.keys().hasAll(['favoriteId', 'userId', 'bookId', 'createdAt']) &&
+        data.keys().hasOnly(['favoriteId', 'userId', 'bookId', 'createdAt']) &&
+        data.favoriteId == favoriteId &&
+        isValidId(data.bookId) &&
+        data.bookId.size() <= 64 &&
+        data.userId == request.auth.uid &&
+        favoriteId == request.auth.uid + '_' + data.bookId &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVocabularyItem(data, vocabId) {
+      return data is map &&
+        data.keys().hasAll([
+          'vocabId', 'userId', 'word', 'normalizedWord', 'translation',
+          'targetLanguage', 'partOfSpeech', 'contextMeaning', 'example',
+          'bookId', 'bookTitle', 'sentence', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'vocabId', 'userId', 'word', 'normalizedWord', 'lemma', 'translation',
+          'targetLanguage', 'partOfSpeech', 'phonetic', 'audioUrl',
+          'contextMeaning', 'example', 'bookId', 'bookTitle', 'sentence', 'createdAt'
+        ]) &&
+        data.vocabId == vocabId &&
+        data.userId == request.auth.uid &&
+        vocabId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$') &&
+        data.word is string && data.word.size() >= 1 && data.word.size() <= 80 &&
+        data.normalizedWord is string && data.normalizedWord.size() >= 1 && data.normalizedWord.size() <= 80 &&
+        (!('lemma' in data) || (data.lemma is string && data.lemma.size() <= 80)) &&
+        data.translation is string && data.translation.size() >= 1 && data.translation.size() <= 200 &&
+        data.targetLanguage is string && data.targetLanguage.size() >= 2 && data.targetLanguage.size() <= 48 &&
+        data.partOfSpeech is string && data.partOfSpeech.size() <= 64 &&
+        (!('phonetic' in data) || (data.phonetic is string && data.phonetic.size() <= 80)) &&
+        (!('audioUrl' in data) || (
+          data.audioUrl is string &&
+          data.audioUrl.size() <= 512 &&
+          (data.audioUrl == '' || data.audioUrl.matches('^https://.*'))
+        )) &&
+        data.contextMeaning is string && data.contextMeaning.size() <= 500 &&
+        data.example is string && data.example.size() <= 400 &&
+        isValidId(data.bookId) &&
+        data.bookId.size() <= 64 &&
+        data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 160 &&
+        data.sentence is string && data.sentence.size() <= 700 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection: /readingProgress/{progressId} ---
+    match /readingProgress/{progressId} {
+      allow get: if isValidId(progressId) && isSignedIn() && (
+        (resource == null && progressId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && resource.data.userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(progressId) &&
+        isValidReadingProgress(incoming(), progressId) &&
+        incoming().lastReadAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(progressId) &&
+        isValidReadingProgress(incoming(), progressId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().bookId == existing().bookId &&
+        incoming().progressId == existing().progressId &&
+        incoming().lastReadAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'chapterIndex', 'chapterTitle', 'scrollPercent', 'percentComplete',
+          'totalChapters', 'completed', 'lastReadAt', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(progressId) &&
+        existing().userId == request.auth.uid;
+    }
+
+    // --- Collection: /readingFavorites/{favoriteId} ---
+    match /readingFavorites/{favoriteId} {
+      allow get: if isValidId(favoriteId) && isSignedIn() && (
+        (resource == null && favoriteId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && resource.data.userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(favoriteId) &&
+        isValidReadingFavorite(incoming(), favoriteId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(favoriteId) &&
+        existing().userId == request.auth.uid;
+    }
+
+    // --- Collection: /userVocabulary/{vocabId} ---
+    match /userVocabulary/{vocabId} {
+      allow get: if isValidId(vocabId) && isSignedIn() && (
+        (resource == null && vocabId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && resource.data.userId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(vocabId) &&
+        isValidVocabularyItem(incoming(), vocabId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(vocabId) &&
+        existing().userId == request.auth.uid;
+    }
+  }
+}

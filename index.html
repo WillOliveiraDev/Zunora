@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Zunora — Read. Learn. Connect.</title>
+    <meta name="description" content="Learn English by reading real books, discovering stories, building your vocabulary, and connecting with people around the world." />
+    <meta name="theme-color" content="#090D18" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/Designer_df49ae2b.png" />
+    <meta property="og:title" content="Zunora — Read. Learn. Connect." />
+    <meta property="og:description" content="Learn English by reading real books, discovering stories, building your vocabulary, and connecting with people around the world." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('inenglish_theme');
+          if (saved === 'light') {
+            document.documentElement.classList.remove('dark');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+          var lang = localStorage.getItem('inenglish_lang');
+          if (lang === 'en' || lang === 'es' || lang === 'pt') {
+            document.documentElement.lang = lang;
+          }
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-slate-50 text-slate-900 dark:bg-[#090D18] dark:text-[#F5F6FA] antialiased selection:bg-[#713CEB]/30 selection:text-indigo-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
