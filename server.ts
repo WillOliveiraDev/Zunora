@@ -13,15 +13,17 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const IS_BUNDLED_SERVER = path.basename(__dirname) === 'dist-server';
+const PROJECT_ROOT = IS_BUNDLED_SERVER ? path.resolve(__dirname, '..') : __dirname;
 
 const PORT = Number(process.env.PORT) || 3000;
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD = process.env.NODE_ENV === 'production' || IS_BUNDLED_SERVER;
 
 // Load Firebase project ID from config file (non-secret public identifier)
 let FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || '';
 if (!FIREBASE_PROJECT_ID) {
   try {
-    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    const cfgPath = path.resolve(PROJECT_ROOT, 'firebase-applet-config.json');
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as { projectId?: string };
     if (typeof cfg.projectId === 'string') {
       FIREBASE_PROJECT_ID = cfg.projectId;
@@ -485,6 +487,31 @@ function buildUserPrompt(req: HelperRequestBody): string {
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+const ALLOWED_ORIGINS = new Set(
+  (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+if (ALLOWED_ORIGINS.size > 0) {
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin && ALLOWED_ORIGINS.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
+    next();
+  });
+}
+
 app.use(express.json({ limit: '32kb' }));
 
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -788,7 +815,7 @@ app.use((err: Error & { type?: string; status?: number }, _req: Request, res: Re
 });
 
 async function startServer() {
-  const coversDir = path.resolve(__dirname, IS_PROD ? 'dist/covers' : 'public/covers');
+  const coversDir = path.resolve(PROJECT_ROOT, IS_PROD ? 'dist/covers' : 'public/covers');
   app.use(
     '/covers',
     express.static(coversDir, {
@@ -799,7 +826,7 @@ async function startServer() {
   );
 
   if (IS_PROD) {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path.resolve(PROJECT_ROOT, 'dist');
     app.use(express.static(distDir));
     app.get(/.*/, (req: Request, res: Response) => {
       if (req.path.startsWith('/api/')) {
@@ -817,9 +844,19 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Zunora server listening on http://0.0.0.0:${PORT}`);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Zunora server listening on http://0.0.0.0:${PORT} (${IS_PROD ? 'production' : 'development'})`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down Zunora server...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 void startServer();

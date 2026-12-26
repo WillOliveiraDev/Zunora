@@ -1,5 +1,5 @@
 import { ALLOWED_GUTENBERG_IDS, BOOKS_BY_GUTENBERG_ID } from '../src/data/booksCatalog.ts';
-import { ParsedBook, ParsedChapter, parseGutenbergText } from './readingParser.ts';
+import { parseGutenbergText, type ParsedBook, type ParsedChapter } from './readingParser.ts';
 
 const MAX_CACHED_BOOKS = 14;
 const BOOK_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
