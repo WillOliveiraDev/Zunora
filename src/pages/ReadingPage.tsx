@@ -62,8 +62,17 @@ const COPY = {
   pt: {
     title: 'Reading',
     subtitle: 'Clássicos reais em domínio público de A1 a C2, com tradução em contexto.',
+    myBooksTitle: 'Meus livros',
+    myBooksSubtitle: 'Retome sua leitura de onde parou, acesse favoritos e acompanhe obras concluídas.',
+    vocabTitle: 'Vocabulário',
+    vocabSubtitle: 'Revise e pratique as palavras salvas durante suas leituras.',
     tabLibrary: 'Biblioteca',
+    tabMyBooks: 'Meus livros',
     tabVocabulary: 'Meu Vocabulário',
+    completedBooks: 'Concluídos',
+    myBooksEmptyTitle: 'Você ainda não tem livros salvos',
+    myBooksEmptyDesc: 'Comece a ler um clássico na Biblioteca ou marque seus favoritos para acompanhá-los aqui.',
+    exploreLibrary: 'Explorar biblioteca',
     searchPlaceholder: 'Buscar por título ou autor...',
     allLevels: 'Todos',
     allGenres: 'Todos os gêneros',
@@ -83,6 +92,7 @@ const COPY = {
     statBooks: 'livros',
     statVocab: 'palavras salvas',
     statReading: 'em leitura',
+    statFavorites: 'favoritos',
     genres: {
       children: 'Infantil',
       fable: 'Fábula',
@@ -100,8 +110,17 @@ const COPY = {
   en: {
     title: 'Reading',
     subtitle: 'Real public-domain classics from A1 to C2 with contextual word translation.',
+    myBooksTitle: 'My Books',
+    myBooksSubtitle: 'Pick up where you left off, access favorites, and track finished books.',
+    vocabTitle: 'Vocabulary',
+    vocabSubtitle: 'Review and practice the words you saved while reading.',
     tabLibrary: 'Library',
+    tabMyBooks: 'My Books',
     tabVocabulary: 'My Vocabulary',
+    completedBooks: 'Completed',
+    myBooksEmptyTitle: 'You have no saved books yet',
+    myBooksEmptyDesc: 'Start reading a classic in the Library or mark your favorites to track them here.',
+    exploreLibrary: 'Explore library',
     searchPlaceholder: 'Search by title or author...',
     allLevels: 'All',
     allGenres: 'All genres',
@@ -121,6 +140,7 @@ const COPY = {
     statBooks: 'books',
     statVocab: 'saved words',
     statReading: 'in progress',
+    statFavorites: 'favorites',
     genres: {
       children: 'Children’s',
       fable: 'Fable',
@@ -138,8 +158,17 @@ const COPY = {
   es: {
     title: 'Reading',
     subtitle: 'Clásicos reales de dominio público de A1 a C2, con traducción en contexto.',
+    myBooksTitle: 'Mis libros',
+    myBooksSubtitle: 'Retoma tu lectura donde lo dejaste, accede a favoritos y revisa los completados.',
+    vocabTitle: 'Vocabulario',
+    vocabSubtitle: 'Repasa y practica las palabras que guardaste al leer.',
     tabLibrary: 'Biblioteca',
+    tabMyBooks: 'Mis libros',
     tabVocabulary: 'Mi Vocabulario',
+    completedBooks: 'Completados',
+    myBooksEmptyTitle: 'Aún no tienes libros guardados',
+    myBooksEmptyDesc: 'Empieza a leer un clásico en la Biblioteca o marca tus favoritos para verlos aquí.',
+    exploreLibrary: 'Explorar biblioteca',
     searchPlaceholder: 'Buscar por título o autor...',
     allLevels: 'Todos',
     allGenres: 'Todos los géneros',
@@ -159,6 +188,7 @@ const COPY = {
     statBooks: 'libros',
     statVocab: 'palabras guardadas',
     statReading: 'en lectura',
+    statFavorites: 'favoritos',
     genres: {
       children: 'Infantil',
       fable: 'Fábula',
@@ -175,24 +205,28 @@ const COPY = {
   },
 };
 
+type ReadingTab = 'library' | 'my_books' | 'vocabulary';
+
 interface ReadingPageProps {
-  activeTab?: 'library' | 'vocabulary';
-  onTabChange?: (tab: 'library' | 'vocabulary') => void;
+  activeTab?: ReadingTab;
+  onTabChange?: (tab: ReadingTab) => void;
+  onReaderOpenChange?: (open: boolean) => void;
 }
 
 export const ReadingPage: React.FC<ReadingPageProps> = ({
   activeTab: controlledTab,
   onTabChange,
+  onReaderOpenChange,
 }) => {
   const { user, profile, isGuest, guestProfile } = useAuth();
   const { language } = useI18n();
   const t = COPY[language];
 
-  const [internalTab, setInternalTab] = useState<'library' | 'vocabulary'>(
+  const [internalTab, setInternalTab] = useState<ReadingTab>(
     controlledTab ?? 'library',
   );
   const activeTab = controlledTab ?? internalTab;
-  const setActiveTab = (tab: 'library' | 'vocabulary') => {
+  const setActiveTab = (tab: ReadingTab) => {
     setInternalTab(tab);
     onTabChange?.(tab);
   };
@@ -203,6 +237,16 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
 
   const [activeBook, setActiveBook] = useState<BookMetadata | null>(null);
   const [licenseBook, setLicenseBook] = useState<BookMetadata | null>(null);
+
+  useEffect(() => {
+    onReaderOpenChange?.(Boolean(activeBook));
+  }, [activeBook, onReaderOpenChange]);
+
+  useEffect(() => {
+    return () => {
+      onReaderOpenChange?.(false);
+    };
+  }, [onReaderOpenChange]);
 
   const [progressList, setProgressList] = useState<ReadingProgressRecord[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
@@ -302,6 +346,13 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
       .slice(0, 6);
   }, [progressList]);
 
+  const completedBooks = useMemo(() => {
+    return progressList
+      .filter((p) => p.completed)
+      .map((p) => BOOKS_BY_ID.get(p.bookId))
+      .filter((b): b is BookMetadata => Boolean(b));
+  }, [progressList]);
+
   const favoriteBooks = useMemo(() => {
     return BOOKS_CATALOG.filter((b) => favoriteIds.has(b.id));
   }, [favoriteIds]);
@@ -341,14 +392,22 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Header & Tabs */}
+      {/* Header & Tabs (tabs hidden on mobile to avoid duplicating drawer navigation) */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-            {t.title}
+            {activeTab === 'my_books'
+              ? t.myBooksTitle
+              : activeTab === 'vocabulary'
+                ? t.vocabTitle
+                : t.title}
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)] max-w-2xl">
-            {t.subtitle}
+            {activeTab === 'my_books'
+              ? t.myBooksSubtitle
+              : activeTab === 'vocabulary'
+                ? t.vocabSubtitle
+                : t.subtitle}
           </p>
 
           <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)]">
@@ -362,19 +421,27 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
               <strong className="text-[var(--text-primary)]">{continueBooks.length}</strong>{' '}
               {t.statReading}
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Bookmark className="h-3.5 w-3.5 text-emerald-400" />
-              <strong className="text-[var(--text-primary)]">{vocabItems.length}</strong>{' '}
-              {t.statVocab}
-            </span>
+            {activeTab === 'my_books' ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Heart className="h-3.5 w-3.5 text-rose-400" />
+                <strong className="text-[var(--text-primary)]">{favoriteBooks.length}</strong>{' '}
+                {t.statFavorites}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <Bookmark className="h-3.5 w-3.5 text-emerald-400" />
+                <strong className="text-[var(--text-primary)]">{vocabItems.length}</strong>{' '}
+                {t.statVocab}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 self-start sm:self-auto shrink-0">
+        <div className="hidden sm:inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 self-start sm:self-auto shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('library')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'library'
                 ? 'bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-purple)] text-white shadow-sm'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -385,8 +452,20 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('my_books')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'my_books'
+                ? 'bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-purple)] text-white shadow-sm'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Library className="h-3.5 w-3.5" />
+            {t.tabMyBooks}
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('vocabulary')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'vocabulary'
                 ? 'bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-purple)] text-white shadow-sm'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -420,6 +499,70 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
             if (b) setActiveBook(b);
           }}
         />
+      ) : activeTab === 'my_books' ? (
+        continueBooks.length === 0 &&
+        favoriteBooks.length === 0 &&
+        completedBooks.length === 0 ? (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-14 text-center space-y-4">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-[#315BDB]/15 to-[#713CEB]/18 border border-[#426BFF]/20 dark:border-[#9565F5]/25 flex items-center justify-center">
+              <Library className="w-7 h-7 text-[#426BFF] dark:text-[#9565F5]" />
+            </div>
+            <div className="space-y-1.5 max-w-sm mx-auto">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                {t.myBooksEmptyTitle}
+              </h2>
+              <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+                {t.myBooksEmptyDesc}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('library')}
+              className="zunora-btn-primary inline-flex items-center gap-2 h-11 px-5 rounded-xl text-sm font-semibold cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4" />
+              {t.exploreLibrary}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-8">
+            {continueBooks.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-[var(--accent-blue)]" />
+                  <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                    {t.continueReading}
+                  </h2>
+                </div>
+                {renderGrid(continueBooks)}
+              </section>
+            )}
+
+            {favoriteBooks.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Heart className="h-4 w-4 text-rose-400 fill-current" />
+                  <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                    {t.favorites}
+                  </h2>
+                </div>
+                {renderGrid(favoriteBooks)}
+              </section>
+            )}
+
+            {completedBooks.length > 0 && (
+              <section className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-emerald-400" />
+                  <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                    {t.completedBooks}
+                  </h2>
+                </div>
+                {renderGrid(completedBooks)}
+              </section>
+            )}
+          </div>
+        )
       ) : (
         <>
           {/* Search & Filters */}

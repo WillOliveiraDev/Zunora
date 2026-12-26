@@ -487,7 +487,7 @@ export function ConversationPage({
     >
       {/* Three-Area Workspace Body (Nav rail is handled by AppShell at extreme left):
           Left (~35%): Contact List | Right (~65%): Active Conversation */}
-      <section className="relative flex-1 min-h-0 flex h-[calc(100dvh-66px-4rem-env(safe-area-inset-bottom))] md:h-[100dvh]">
+      <section className="relative flex-1 min-h-0 flex h-[calc(100dvh-56px-env(safe-area-inset-top))] md:h-[100dvh]">
         {/* Área 2 — Contact / Conversations List (Left ~35% on desktop / Fullscreen list on mobile & tablet) */}
         <aside
           aria-label={t.conversation.title}

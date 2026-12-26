@@ -643,6 +643,27 @@ export const BookReader: React.FC<BookReaderProps> = ({
     setSaveError(null);
   }, []);
 
+  // Allow exiting reading or dismissing overlays smoothly with Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (licenseOpen) {
+        setLicenseOpen(false);
+      } else if (drawerOpen) {
+        setDrawerOpen(false);
+      } else if (controlsOpen) {
+        setControlsOpen(false);
+      } else if (selectedWord) {
+        handleClosePopover();
+      } else {
+        flushProgress();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [controlsOpen, drawerOpen, flushProgress, handleClosePopover, licenseOpen, onClose, selectedWord]);
+
   const handleRetryPopover = useCallback(() => {
     if (selectedWord) {
       void runWordTranslation(selectedWord, selectedSentence);
@@ -787,7 +808,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
     >
       {/* Top Reader Toolbar (safe-area aware, ultra-compact on mobile) */}
       <header className={`shrink-0 border-b backdrop-blur-md pt-[env(safe-area-inset-top)] ${barClass}`}>
-        <div className="mx-auto flex min-h-[52px] max-w-5xl items-center justify-between gap-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] py-1.5 sm:px-5 sm:py-2.5">
+        <div className="mx-auto flex h-[50px] sm:h-auto sm:min-h-[52px] max-w-5xl items-center justify-between gap-2 pl-[max(0.375rem,env(safe-area-inset-left))] pr-[max(0.375rem,env(safe-area-inset-right))] sm:px-5 sm:py-2.5">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
@@ -795,7 +816,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                 flushProgress();
                 onClose();
               }}
-              className="inline-flex min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium hover:bg-current/10 active:bg-current/15 transition-colors shrink-0"
+              className="inline-flex h-[42px] w-[42px] sm:h-auto sm:w-auto items-center justify-center gap-1 rounded-xl sm:px-2 sm:py-1.5 text-xs font-medium hover:bg-current/10 active:bg-current/15 transition-colors shrink-0 cursor-pointer"
               aria-label={t.back}
             >
               <ArrowLeft className="h-5 w-5 sm:h-4 sm:w-4" />
@@ -823,7 +844,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
                   setControlsOpen(false);
                   setDrawerOpen(true);
                 }}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl hover:bg-current/10 active:bg-current/15 transition-colors"
+                className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl hover:bg-current/10 active:bg-current/15 transition-colors cursor-pointer"
                 aria-label={t.chapters}
                 title={t.chapters}
               >
@@ -833,7 +854,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
             <button
               type="button"
               onClick={() => setControlsOpen((v) => !v)}
-              className={`inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+              className={`inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl transition-colors cursor-pointer ${
                 controlsOpen ? 'bg-current/15' : 'hover:bg-current/10 active:bg-current/15'
               }`}
               aria-label={t.readingSettings}
@@ -944,7 +965,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] pt-5 pb-14 sm:px-8 sm:py-10"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-4 pb-10 sm:px-8 sm:py-10"
         style={{ WebkitOverflowScrolling: 'touch', scrollBehavior: 'auto' }}
       >
         <div className="mx-auto w-full max-w-[68ch] pb-10 sm:pb-24">

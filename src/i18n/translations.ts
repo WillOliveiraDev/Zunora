@@ -16,6 +16,20 @@ export interface Translations {
     toggleTheme: string;
     lightMode: string;
     darkMode: string;
+    menuOpen: string;
+    menuClose: string;
+    menuTitle: string;
+    drawerHome: string;
+    drawerLibrary: string;
+    drawerMyBooks: string;
+    drawerVocabulary: string;
+    drawerConversations: string;
+    drawerDiscover: string;
+    drawerProfile: string;
+    drawerSettings: string;
+    drawerSectionRead: string;
+    drawerSectionConnect: string;
+    drawerSectionAccount: string;
   };
   auth: {
     tagline: string;
@@ -460,6 +474,20 @@ export const translations: Record<InterfaceLanguage, Translations> = {
       toggleTheme: 'Alternar tema',
       lightMode: 'Light Mode',
       darkMode: 'Dark Mode',
+      menuOpen: 'Abrir menu',
+      menuClose: 'Fechar menu',
+      menuTitle: 'Navegação',
+      drawerHome: 'Início',
+      drawerLibrary: 'Biblioteca',
+      drawerMyBooks: 'Meus livros',
+      drawerVocabulary: 'Vocabulário',
+      drawerConversations: 'Conversas',
+      drawerDiscover: 'Conhecer pessoas',
+      drawerProfile: 'Meu perfil',
+      drawerSettings: 'Configurações',
+      drawerSectionRead: 'Leitura',
+      drawerSectionConnect: 'Comunidade',
+      drawerSectionAccount: 'Conta',
     },
     auth: {
       tagline: 'Read. Learn. Connect.',
@@ -930,6 +958,20 @@ export const translations: Record<InterfaceLanguage, Translations> = {
       toggleTheme: 'Toggle theme',
       lightMode: 'Light Mode',
       darkMode: 'Dark Mode',
+      menuOpen: 'Open menu',
+      menuClose: 'Close menu',
+      menuTitle: 'Navigation',
+      drawerHome: 'Home',
+      drawerLibrary: 'Library',
+      drawerMyBooks: 'My Books',
+      drawerVocabulary: 'Vocabulary',
+      drawerConversations: 'Conversations',
+      drawerDiscover: 'Meet People',
+      drawerProfile: 'My Profile',
+      drawerSettings: 'Settings',
+      drawerSectionRead: 'Reading',
+      drawerSectionConnect: 'Community',
+      drawerSectionAccount: 'Account',
     },
     auth: {
       tagline: 'Read. Learn. Connect.',
@@ -1400,6 +1442,20 @@ export const translations: Record<InterfaceLanguage, Translations> = {
       toggleTheme: 'Cambiar tema',
       lightMode: 'Light Mode',
       darkMode: 'Dark Mode',
+      menuOpen: 'Abrir menú',
+      menuClose: 'Cerrar menú',
+      menuTitle: 'Navegación',
+      drawerHome: 'Inicio',
+      drawerLibrary: 'Biblioteca',
+      drawerMyBooks: 'Mis libros',
+      drawerVocabulary: 'Vocabulario',
+      drawerConversations: 'Conversaciones',
+      drawerDiscover: 'Conocer personas',
+      drawerProfile: 'Mi perfil',
+      drawerSettings: 'Configuración',
+      drawerSectionRead: 'Lectura',
+      drawerSectionConnect: 'Comunidad',
+      drawerSectionAccount: 'Cuenta',
     },
     auth: {
       tagline: 'Read. Learn. Connect.',

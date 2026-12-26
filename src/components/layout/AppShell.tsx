@@ -1,21 +1,28 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
   Compass,
+  Home,
+  Library,
+  Menu,
   MessageSquare,
   Settings,
   User,
+  X,
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext.tsx';
 import { useI18n } from '../../contexts/I18nContext.tsx';
 import { AppRoute } from '../../types/user.ts';
 import { ZunoraLogo } from '../brand/ZunoraLogo.tsx';
+import { UserAvatar } from '../common/UserAvatar.tsx';
 
-export type ReadingNavTab = 'library' | 'vocabulary';
+export type ReadingNavTab = 'library' | 'my_books' | 'vocabulary';
 
 interface AppShellProps {
   activeRoute: AppRoute;
   readingTab?: ReadingNavTab;
+  isReaderOpen?: boolean;
   onNavigate: (route: AppRoute) => void;
   onOpenReadingTab?: (tab: ReadingNavTab) => void;
   children: React.ReactNode;
@@ -54,25 +61,128 @@ function ZunoraMiniMark() {
   );
 }
 
-type NavKey = 'reading' | 'vocabulary' | 'discover' | 'conversation' | 'profile';
+type DesktopNavKey = 'reading' | 'vocabulary' | 'discover' | 'conversation' | 'profile';
+
+interface DrawerItemConfig {
+  key: string;
+  label: string;
+  icon: typeof BookOpen;
+  isActive: boolean;
+  onClick: () => void;
+}
 
 export function AppShell({
   activeRoute,
   readingTab = 'library',
+  isReaderOpen = false,
   onNavigate,
   onOpenReadingTab,
   children,
 }: AppShellProps) {
   const { t } = useI18n();
+  const { user, profile, isGuest, guestProfile } = useAuth();
   const [poppedTab, setPoppedTab] = useState<string | null>(null);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [drawerClosing, setDrawerClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
   const isFullBleed = activeRoute === 'conversation';
 
-  // Reading-First visual hierarchy:
-  // 1. Reading · 2. My Vocabulary · 3. Community · 4. Conversation · 5. Profile
-  const primaryItems: {
-    key: NavKey;
+  const displayName = isGuest
+    ? guestProfile?.displayName || 'Zunora'
+    : profile?.displayName || user?.displayName || 'Zunora';
+  const guestAvatar = isGuest ? guestProfile?.avatarDataUrl || '' : '';
+  const profileHandle = isGuest
+    ? guestProfile?.username
+      ? `@${guestProfile.username}`
+      : guestProfile?.englishLevel || ''
+    : profile?.username
+      ? `@${profile.username}`
+      : profile?.englishLevel || '';
+
+  const closeDrawer = useCallback(() => {
+    if (!drawerMounted) return;
+    setDrawerClosing(true);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setDrawerMounted(false);
+      setDrawerClosing(false);
+      closeTimerRef.current = null;
+    }, 190);
+  }, [drawerMounted]);
+
+  const openDrawer = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setDrawerClosing(false);
+    setDrawerMounted(true);
+  }, []);
+
+  const closeDrawerImmediate = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setDrawerMounted(false);
+    setDrawerClosing(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Close drawer cleanly whenever a book reader opens
+  useEffect(() => {
+    if (isReaderOpen && drawerMounted) {
+      closeDrawerImmediate();
+    }
+  }, [isReaderOpen, drawerMounted, closeDrawerImmediate]);
+
+  // Escape key & desktop resize handler
+  useEffect(() => {
+    if (!drawerMounted) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeDrawer();
+      }
+    };
+    const onResize = () => {
+      if (window.innerWidth >= 768) {
+        closeDrawerImmediate();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [drawerMounted, closeDrawer, closeDrawerImmediate]);
+
+  // Lock background scroll cleanly while mobile drawer is open
+  useEffect(() => {
+    if (!drawerMounted || isReaderOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [drawerMounted, isReaderOpen]);
+
+  // Desktop narrow icon-only rail items (preserved unchanged)
+  const desktopItems: {
+    key: DesktopNavKey;
     label: string;
-    mobileLabel: string;
     icon: typeof BookOpen;
     isActive: boolean;
     onClick: () => void;
@@ -80,9 +190,8 @@ export function AppShell({
     {
       key: 'reading',
       label: t.nav.reading,
-      mobileLabel: t.nav.reading,
       icon: BookOpen,
-      isActive: activeRoute === 'reading' && readingTab === 'library',
+      isActive: activeRoute === 'reading' && readingTab !== 'vocabulary',
       onClick: () => {
         if (onOpenReadingTab) onOpenReadingTab('library');
         else onNavigate('reading');
@@ -91,7 +200,6 @@ export function AppShell({
     {
       key: 'vocabulary',
       label: t.nav.vocabulary,
-      mobileLabel: t.nav.vocabularyShort,
       icon: Bookmark,
       isActive: activeRoute === 'reading' && readingTab === 'vocabulary',
       onClick: () => {
@@ -102,7 +210,6 @@ export function AppShell({
     {
       key: 'discover',
       label: t.nav.community,
-      mobileLabel: t.nav.community,
       icon: Compass,
       isActive: activeRoute === 'discover',
       onClick: () => onNavigate('discover'),
@@ -110,7 +217,6 @@ export function AppShell({
     {
       key: 'conversation',
       label: t.nav.conversation,
-      mobileLabel: t.nav.conversationShort,
       icon: MessageSquare,
       isActive: activeRoute === 'conversation',
       onClick: () => onNavigate('conversation'),
@@ -118,10 +224,97 @@ export function AppShell({
     {
       key: 'profile',
       label: t.nav.profile,
-      mobileLabel: t.nav.profile,
       icon: User,
       isActive: activeRoute === 'profile',
       onClick: () => onNavigate('profile'),
+    },
+  ];
+
+  // Mobile slide-out drawer items grouped clearly (8 exact destinations)
+  const drawerGroups: { title?: string; items: DrawerItemConfig[] }[] = [
+    {
+      items: [
+        {
+          key: 'home',
+          label: t.nav.drawerHome,
+          icon: Home,
+          isActive: activeRoute === 'home',
+          onClick: () => onNavigate('home'),
+        },
+      ],
+    },
+    {
+      title: t.nav.drawerSectionRead,
+      items: [
+        {
+          key: 'library',
+          label: t.nav.drawerLibrary,
+          icon: BookOpen,
+          isActive: activeRoute === 'reading' && readingTab === 'library',
+          onClick: () => {
+            if (onOpenReadingTab) onOpenReadingTab('library');
+            else onNavigate('reading');
+          },
+        },
+        {
+          key: 'my_books',
+          label: t.nav.drawerMyBooks,
+          icon: Library,
+          isActive: activeRoute === 'reading' && readingTab === 'my_books',
+          onClick: () => {
+            if (onOpenReadingTab) onOpenReadingTab('my_books');
+            else onNavigate('reading');
+          },
+        },
+        {
+          key: 'vocabulary',
+          label: t.nav.drawerVocabulary,
+          icon: Bookmark,
+          isActive: activeRoute === 'reading' && readingTab === 'vocabulary',
+          onClick: () => {
+            if (onOpenReadingTab) onOpenReadingTab('vocabulary');
+            else onNavigate('reading');
+          },
+        },
+      ],
+    },
+    {
+      title: t.nav.drawerSectionConnect,
+      items: [
+        {
+          key: 'conversation',
+          label: t.nav.drawerConversations,
+          icon: MessageSquare,
+          isActive: activeRoute === 'conversation',
+          onClick: () => onNavigate('conversation'),
+        },
+        {
+          key: 'discover',
+          label: t.nav.drawerDiscover,
+          icon: Compass,
+          isActive: activeRoute === 'discover',
+          onClick: () => onNavigate('discover'),
+        },
+      ],
+    },
+    {
+      title: t.nav.drawerSectionAccount,
+      items: [
+        {
+          key: 'profile',
+          label: t.nav.drawerProfile,
+          icon: User,
+          isActive: activeRoute === 'profile',
+          onClick: () => onNavigate('profile'),
+        },
+        {
+          key: 'settings',
+          label: t.nav.drawerSettings,
+          icon: Settings,
+          isActive: activeRoute === 'settings',
+          onClick: () => onNavigate('settings'),
+        },
+      ],
     },
   ];
 
@@ -133,9 +326,39 @@ export function AppShell({
     }, 240);
   };
 
+  const handleDrawerNavigate = (item: DrawerItemConfig) => {
+    item.onClick();
+    closeDrawer();
+  };
+
+  const renderHeaderAvatar = (size: 'xs' | 'sm' = 'sm') => {
+    if (guestAvatar) {
+      return (
+        <img
+          src={guestAvatar}
+          alt={displayName}
+          className={`${size === 'xs' ? 'w-7 h-7' : 'w-8 h-8'} rounded-full object-cover border border-slate-200 dark:border-navy-700`}
+        />
+      );
+    }
+    return (
+      <UserAvatar
+        name={displayName}
+        userId={isGuest ? undefined : user?.uid}
+        photoURL={isGuest ? undefined : profile?.photoURL || user?.photoURL || undefined}
+        hasCustomAvatar={isGuest ? false : profile?.hasCustomAvatar}
+        avatarUpdatedAt={isGuest ? undefined : profile?.avatarUpdatedAt}
+        size={size === 'xs' ? 'xs' : 'sm'}
+        className={size === 'sm' ? 'scale-[0.9]' : ''}
+      />
+    );
+  };
+
+  const drawerOpen = drawerMounted && !drawerClosing;
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#090D18] text-slate-900 dark:text-[#F5F6FA]">
-      {/* Desktop Narrow Icon-Only Navigation Rail (hidden on mobile) */}
+      {/* Desktop Narrow Icon-Only Navigation Rail (preserved unchanged, hidden on mobile) */}
       <aside
         aria-label="Sidebar navigation"
         className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-[64px] z-40 border-r border-slate-200/80 dark:border-navy-700/80 bg-white dark:bg-[#0C1222]"
@@ -160,7 +383,7 @@ export function AppShell({
 
         {/* Primary Icon-Only Nav Items (Reading-First order) */}
         <nav className="flex-1 py-4 px-2 flex flex-col items-center gap-1.5">
-          {primaryItems.map((item) => {
+          {desktopItems.map((item) => {
             const Icon = item.icon;
             const active = item.isActive;
             return (
@@ -224,34 +447,165 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Mobile Compact Top Bar (hidden on desktop) */}
-      <header className="md:hidden sticky top-0 z-30 h-[66px] px-4 flex items-center justify-between border-b border-slate-200/80 dark:border-navy-700/80 bg-white/90 dark:bg-[#0C1222]/90 backdrop-blur-md">
-        <button
-          type="button"
-          onClick={() => triggerPop('home', () => onNavigate('home'))}
-          aria-label={`Zunora — ${t.nav.home}`}
-          className="flex items-center whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] transition-transform"
-        >
-          <ZunoraLogo size="xs" />
-        </button>
+      {/* Mobile Compact Top Header (hidden on desktop and while reading a book) */}
+      {!isReaderOpen && (
+        <header className="md:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top)] border-b border-slate-200/80 dark:border-navy-700/80 bg-white/92 dark:bg-[#0B1020]/92 backdrop-blur-md">
+          <div className="h-14 px-3.5 flex items-center justify-between gap-2">
+            {/* Left: Zunora Logo */}
+            <button
+              type="button"
+              onClick={() => triggerPop('home', () => onNavigate('home'))}
+              aria-label={`Zunora — ${t.nav.home}`}
+              className="min-h-[44px] flex items-center whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#713CEB] rounded-lg px-0.5"
+            >
+              <ZunoraLogo size="xs" className="!w-[86px]" />
+            </button>
 
-        <button
-          type="button"
-          onClick={() => triggerPop('settings', () => onNavigate('settings'))}
-          aria-label={t.nav.settings}
-          className={`w-11 h-11 rounded-lg flex items-center justify-center transition-colors active:scale-95 ${
-            activeRoute === 'settings'
-              ? 'text-[#426BFF] dark:text-[#9565F5]'
-              : 'text-slate-600 dark:text-slate-400'
-          }`}
+            {/* Right: Hamburger Menu Button + Profile Avatar */}
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={openDrawer}
+                aria-label={t.nav.menuOpen}
+                aria-expanded={drawerOpen}
+                aria-controls="mobile-nav-drawer"
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06] active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#713CEB]"
+              >
+                <Menu className="w-[21px] h-[21px]" strokeWidth={1.9} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                aria-label={t.nav.drawerProfile}
+                aria-current={activeRoute === 'profile' ? 'page' : undefined}
+                className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#713CEB] ${
+                  activeRoute === 'profile'
+                    ? 'ring-2 ring-[#713CEB] dark:ring-[#9565F5] ring-offset-2 ring-offset-white dark:ring-offset-[#0B1020]'
+                    : 'hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                {renderHeaderAvatar('sm')}
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
+
+      {/* Mobile Slide-Out Navigation Drawer */}
+      {drawerMounted && !isReaderOpen && (
+        <div
+          id="mobile-nav-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.nav.menuTitle}
+          className="md:hidden fixed inset-0 z-[60] flex justify-end"
         >
-          <Settings
-            className={`w-[19px] h-[19px] ${
-              poppedTab === 'settings' ? 'animate-icon-pop' : ''
+          {/* Dimmed backdrop */}
+          <button
+            type="button"
+            aria-label={t.nav.menuClose}
+            onClick={closeDrawer}
+            className={`absolute inset-0 bg-[#04070F]/65 backdrop-blur-[2px] cursor-default ${
+              drawerClosing ? 'animate-backdrop-exit' : 'animate-backdrop-enter'
             }`}
           />
-        </button>
-      </header>
+
+          {/* Drawer surface */}
+          <aside
+            className={`relative z-10 h-[100dvh] w-[286px] max-w-[84vw] flex flex-col bg-white dark:bg-[#0B1020] border-l border-slate-200/80 dark:border-white/[0.08] shadow-2xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ${
+              drawerClosing ? 'animate-drawer-out' : 'animate-drawer-in'
+            }`}
+          >
+            {/* Subtle top blue-to-purple hairline */}
+            <div aria-hidden="true" className="zunora-accent-bar h-[2px] w-full shrink-0 opacity-85" />
+
+            {/* Drawer header */}
+            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200/70 dark:border-white/[0.06] shrink-0">
+              <ZunoraLogo size="xs" className="!w-[84px]" />
+              <button
+                type="button"
+                onClick={closeDrawer}
+                aria-label={t.nav.menuClose}
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#713CEB]"
+              >
+                <X className="w-5 h-5" strokeWidth={1.9} />
+              </button>
+            </div>
+
+            {/* Compact user identity strip (informational) */}
+            <div className="px-4 py-3.5 border-b border-slate-200/70 dark:border-white/[0.06] flex items-center gap-3 shrink-0 bg-slate-50/70 dark:bg-[#0F162B]/60">
+              {renderHeaderAvatar('sm')}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900 dark:text-[#F5F6FA] truncate leading-tight">
+                  {displayName}
+                </p>
+                {profileHandle && (
+                  <p className="text-[11px] font-mono text-[#315BDB] dark:text-[#9565F5] truncate mt-0.5 leading-tight">
+                    {profileHandle}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Navigation items */}
+            <nav
+              aria-label={t.nav.menuTitle}
+              className="flex-1 overflow-y-auto overscroll-y-contain px-3 py-3 space-y-4"
+            >
+              {drawerGroups.map((group, gIdx) => (
+                <div
+                  key={group.title ?? `group-${gIdx}`}
+                  className={
+                    gIdx > 0
+                      ? 'pt-3 border-t border-slate-200/70 dark:border-white/[0.06] space-y-1'
+                      : 'space-y-1'
+                  }
+                >
+                  {group.title && (
+                    <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+                      {group.title}
+                    </p>
+                  )}
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.isActive;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => handleDrawerNavigate(item)}
+                        aria-current={active ? 'page' : undefined}
+                        className={`relative w-full min-h-[46px] px-3.5 rounded-xl flex items-center gap-3.5 text-left transition-all duration-150 active:scale-[0.985] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#713CEB] ${
+                          active
+                            ? 'bg-gradient-to-r from-[#315BDB]/14 via-[#5B4CE6]/12 to-[#713CEB]/10 dark:from-[#426BFF]/22 dark:via-[#6348F0]/18 dark:to-[#9565F5]/10 text-[#2545B8] dark:text-white font-semibold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-white/[0.05] hover:text-slate-900 dark:hover:text-white font-medium'
+                        }`}
+                      >
+                        {active && (
+                          <span
+                            aria-hidden="true"
+                            className="animate-nav-indicator zunora-accent-bar-v absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-r-full"
+                          />
+                        )}
+                        <Icon
+                          className={`w-[19px] h-[19px] shrink-0 ${
+                            active
+                              ? 'text-[#315BDB] dark:text-[#9565F5]'
+                              : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                          strokeWidth={active ? 2.2 : 1.75}
+                        />
+                        <span className="text-[14px] truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </nav>
+          </aside>
+        </div>
+      )}
 
       {/* Main Content Canvas */}
       <div
@@ -266,54 +620,13 @@ export function AppShell({
             </div>
           </main>
         ) : (
-          <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-28 md:pb-14">
+          <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 pt-5 sm:pt-10 pb-10 md:pb-14">
             <div key={activeRoute} className="animate-page-enter">
               {children}
             </div>
           </main>
         )}
       </div>
-
-      {/* Mobile Fixed Bottom Navigation (5 items in Reading-First order, hidden on desktop) */}
-      <nav
-        aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 dark:border-navy-700 bg-white/95 dark:bg-[#0C1222]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
-      >
-        <div className="grid grid-cols-5 h-16">
-          {primaryItems.map((item) => {
-            const Icon = item.icon;
-            const active = item.isActive;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => triggerPop(item.key, item.onClick)}
-                className={`relative min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors duration-150 active:scale-95 ${
-                  active
-                    ? 'text-[#315BDB] dark:text-[#9565F5]'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`zunora-accent-bar absolute top-0 left-1/2 -translate-x-1/2 h-[2px] w-8 rounded-full transition-opacity duration-200 ${
-                    active ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
-                <Icon
-                  className={`w-[19px] h-[19px] ${
-                    poppedTab === item.key ? 'animate-icon-pop' : ''
-                  }`}
-                  strokeWidth={active ? 2.2 : 1.75}
-                />
-                <span className="text-[10px] font-medium whitespace-nowrap truncate max-w-[68px]">
-                  {item.mobileLabel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
     </div>
   );
 }

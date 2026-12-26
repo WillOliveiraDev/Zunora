@@ -42,6 +42,7 @@ function AppRouter() {
   const [anonBannerDismissed, setAnonBannerDismissed] = useState(false);
   const [activeRoute, setActiveRoute] = useState<AppRoute>('home');
   const [readingTab, setReadingTab] = useState<ReadingNavTab>('library');
+  const [isReaderOpen, setIsReaderOpen] = useState(false);
   const [publicUsername, setPublicUsername] = useState<string | null>(() =>
     typeof window !== 'undefined' ? parseUsernameFromPathname(window.location.pathname) : null,
   );
@@ -67,6 +68,7 @@ function AppRouter() {
   const handleNavigate = useCallback(
     (route: AppRoute) => {
       clearPublicRoute();
+      if (route !== 'reading') setIsReaderOpen(false);
       setActiveRoute(route);
       window.scrollTo({ top: 0, behavior: 'auto' });
     },
@@ -230,6 +232,7 @@ function AppRouter() {
     <AppShell
       activeRoute={activeRoute}
       readingTab={readingTab}
+      isReaderOpen={isReaderOpen}
       onNavigate={handleNavigate}
       onOpenReadingTab={handleOpenReadingTab}
     >
@@ -410,7 +413,11 @@ function AppRouter() {
               <DiscoverPage onOpenConversation={handleOpenConversation} />
             ))}
           {activeRoute === 'reading' && (
-            <ReadingPage activeTab={readingTab} onTabChange={setReadingTab} />
+            <ReadingPage
+              activeTab={readingTab}
+              onTabChange={setReadingTab}
+              onReaderOpenChange={setIsReaderOpen}
+            />
           )}
           {activeRoute === 'profile' &&
             (isGuest ? (

@@ -215,6 +215,25 @@
   }
 }
 
+/* Mobile slide-out drawer (compositor-only transform) */
+@keyframes ineng-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes ineng-drawer-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
 /* Subtle opacity shimmer for skeletons (no layout shifts) */
 @keyframes ineng-skeleton-fade {
   0%, 100% { opacity: 0.45; }
@@ -288,6 +307,14 @@
 
 .animate-icon-pop {
   animation: ineng-icon-pop 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-drawer-in {
+  animation: ineng-drawer-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-drawer-out {
+  animation: ineng-drawer-out 190ms cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 /* Interactive surface micro-elevation with subtle blue/purple highlight */
@@ -381,7 +408,9 @@
   .animate-msg-enter,
   .animate-nav-indicator,
   .animate-skeleton,
-  .animate-icon-pop {
+  .animate-icon-pop,
+  .animate-drawer-in,
+  .animate-drawer-out {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
