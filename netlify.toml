@@ -23,7 +23,7 @@
 
 [[redirects]]
   from = "/api/reading/book/:gutenbergId"
-  to = "/.netlify/functions/reading-book?gutenbergId=:gutenbergId"
+  to = "/.netlify/functions/reading-book/:gutenbergId"
   status = 200
   force = true
 

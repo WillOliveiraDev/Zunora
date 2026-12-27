@@ -54,7 +54,7 @@ export async function handler(event: NetlifyFunctionEvent): Promise<NetlifyFunct
   const rawChapter = getQueryParam(event, 'chapter');
 
   const result = await getBookChapterResponse(rawId, rawChapter, {
-    timeoutMs: 8000,
+    timeoutMs: 4200,
     cacheControl: 'public, max-age=1800, s-maxage=86400',
   });
 

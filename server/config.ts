@@ -2,8 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+function getModuleDir(): string {
+  try {
+    if (
+      typeof import.meta !== 'undefined' &&
+      typeof import.meta.url === 'string' &&
+      import.meta.url
+    ) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch {
+    // Fallback below when bundled as CommonJS where import.meta.url is unavailable
+  }
+  if (typeof __dirname === 'string' && __dirname) {
+    return __dirname;
+  }
+  return process.cwd();
+}
 
 let cachedProjectId: string | null = null;
 
@@ -23,10 +38,11 @@ export function getFirebaseProjectId(): string {
 
   if (cachedProjectId !== null) return cachedProjectId;
 
+  const moduleDir = getModuleDir();
   const candidates = [
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
-    path.resolve(__dirname, '..', 'firebase-applet-config.json'),
-    path.resolve(__dirname, '..', '..', 'firebase-applet-config.json'),
+    path.resolve(moduleDir, '..', 'firebase-applet-config.json'),
+    path.resolve(moduleDir, '..', '..', 'firebase-applet-config.json'),
   ];
 
   for (const cfgPath of candidates) {
