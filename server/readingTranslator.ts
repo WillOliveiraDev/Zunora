@@ -149,7 +149,7 @@ interface CacheEntry<V> {
 const TRANSLATION_TTL_MS = 30 * 60 * 1000; // 30 minutes
 const DICT_HIT_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const DICT_MISS_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const GEMINI_TIMEOUT_MS = 2000;
+const GEMINI_TIMEOUT_MS = 5500;
 const GEMINI_QUOTA_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes on 429/quota
 const GEMINI_ERROR_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes on timeout/5xx
 const PROVIDER_BLOCK_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes on 429/HTML block

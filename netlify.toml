@@ -6,11 +6,36 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+  included_files = ["firebase-applet-config.json"]
 
-# Route book chapter API requests to the Netlify Function BEFORE the SPA fallback
+# Route all API endpoints to Netlify Functions BEFORE the SPA fallback
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/helper"
+  to = "/.netlify/functions/helper"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/api/reading/book/:gutenbergId"
   to = "/.netlify/functions/reading-book?gutenbergId=:gutenbergId"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/reading/translate"
+  to = "/.netlify/functions/reading-translate"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/reading/pronounce"
+  to = "/.netlify/functions/reading-pronounce"
   status = 200
   force = true
 
