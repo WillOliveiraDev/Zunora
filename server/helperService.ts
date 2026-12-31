@@ -447,6 +447,18 @@ export async function handleHelperRequest(params: {
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
+      const stepTypes = Array.isArray(interaction.steps)
+        ? interaction.steps.map((s) =>
+            s && typeof s === 'object' && 'type' in s ? String(s.type) : 'unknown',
+          )
+        : [];
+      console.error('[helper] empty_response', {
+        action: payload.action,
+        model: 'gemini-helium',
+        interactionStatus: interaction.status ?? null,
+        stepCount: stepTypes.length,
+        stepTypes: stepTypes.slice(0, 10),
+      });
       return {
         status: 502,
         body: {
@@ -461,8 +473,25 @@ export async function handleHelperRequest(params: {
     try {
       resultJson = JSON.parse(rawText);
     } catch {
-      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
-      resultJson = JSON.parse(cleaned);
+      try {
+        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+        resultJson = JSON.parse(cleaned);
+      } catch (parseErr: unknown) {
+        console.error('[helper] invalid_json_response', {
+          action: payload.action,
+          model: 'gemini-helium',
+          responseLength: rawText.length,
+          errorName: parseErr instanceof Error ? parseErr.name : typeof parseErr,
+        });
+        return {
+          status: 502,
+          body: {
+            ok: false,
+            code: 'invalid_json_response',
+            error: 'O Helper retornou uma resposta em formato inesperado. Tente novamente.',
+          },
+        };
+      }
     }
 
     return {
@@ -480,13 +509,55 @@ export async function handleHelperRequest(params: {
       },
     };
   } catch (err: unknown) {
-    const status =
-      typeof err === 'object' && err !== null && 'status' in err
-        ? Number((err as { status?: unknown }).status)
-        : 0;
-    const message = err instanceof Error ? err.message : '';
+    const status = (() => {
+      if (typeof err !== 'object' || err === null) return 0;
+      const obj = err as { status?: unknown; statusCode?: unknown; error?: { code?: unknown } };
+      const raw = obj.status ?? obj.statusCode ?? obj.error?.code;
+      const num = Number(raw);
+      return Number.isInteger(num) && num >= 100 && num <= 599 ? num : 0;
+    })();
+    const rawMessage = err instanceof Error ? err.message : '';
+    const safeMessage = (() => {
+      let msg = rawMessage || String(err);
+      if (apiKey) msg = msg.split(apiKey).join('[REDACTED]');
+      msg = msg
+        .replace(/AIza[0-9A-Za-z\-_]{10,}/g, '[REDACTED_KEY]')
+        .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return msg.slice(0, 240);
+    })();
+    const errorName = err instanceof Error ? err.name : typeof err;
 
-    if (message === 'HELPER_TIMEOUT') {
+    const category =
+      rawMessage === 'HELPER_TIMEOUT'
+        ? 'timeout'
+        : status === 400
+          ? 'http_400'
+          : status === 401
+            ? 'http_401'
+            : status === 403
+              ? 'http_403'
+              : status === 404
+                ? 'http_404'
+                : status === 429 || /quota|rate|429/i.test(rawMessage)
+                  ? 'http_429'
+                  : status >= 500 && status <= 599
+                    ? 'http_5xx'
+                    : /api key|permission|unauthorized/i.test(rawMessage)
+                      ? 'provider_auth'
+                      : 'provider_error';
+
+    console.error('[helper] gemini_request_failed', {
+      action: payload.action,
+      model: 'gemini-helium',
+      category,
+      status: status || null,
+      errorName,
+      message: safeMessage,
+    });
+
+    if (category === 'timeout') {
       return {
         status: 504,
         body: {
@@ -496,7 +567,7 @@ export async function handleHelperRequest(params: {
         },
       };
     }
-    if (status === 429 || /quota|rate|429/i.test(message)) {
+    if (category === 'http_429') {
       return {
         status: 429,
         body: {
@@ -508,9 +579,10 @@ export async function handleHelperRequest(params: {
       };
     }
     if (
-      status === 401 ||
-      status === 403 ||
-      /api key|permission|unauthorized/i.test(message)
+      category === 'http_401' ||
+      category === 'http_403' ||
+      category === 'provider_auth' ||
+      (category === 'http_400' && /api key|api_key_invalid/i.test(rawMessage))
     ) {
       return {
         status: 503,
@@ -518,6 +590,36 @@ export async function handleHelperRequest(params: {
           ok: false,
           code: 'provider_auth',
           error: 'A chave da IA no servidor precisa ser verificada.',
+        },
+      };
+    }
+    if (category === 'http_400') {
+      return {
+        status: 502,
+        body: {
+          ok: false,
+          code: 'provider_bad_request',
+          error: 'Não foi possível consultar o Helper agora. Tente novamente.',
+        },
+      };
+    }
+    if (category === 'http_404') {
+      return {
+        status: 502,
+        body: {
+          ok: false,
+          code: 'provider_model_not_found',
+          error: 'Não foi possível consultar o Helper agora. Tente novamente.',
+        },
+      };
+    }
+    if (category === 'http_5xx') {
+      return {
+        status: 502,
+        body: {
+          ok: false,
+          code: 'provider_server_error',
+          error: 'Não foi possível consultar o Helper agora. Tente novamente.',
         },
       };
     }
