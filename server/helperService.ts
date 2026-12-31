@@ -43,7 +43,7 @@ export interface PortableJsonResponse {
   body: Record<string, unknown>;
 }
 
-const HELPER_TIMEOUT_MS = 8500;
+const HELPER_TIMEOUT_MS = 25000;
 let cachedAiClient: { apiKey: string; client: GoogleGenAI } | null = null;
 
 function getGeminiClient(apiKey: string): GoogleGenAI {
@@ -57,22 +57,6 @@ function getGeminiClient(apiKey: string): GoogleGenAI {
     };
   }
   return cachedAiClient.client;
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('HELPER_TIMEOUT')), ms);
-    promise.then(
-      (val) => {
-        clearTimeout(timer);
-        resolve(val);
-      },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      },
-    );
-  });
 }
 
 function parseHelperRequest(
@@ -425,24 +409,37 @@ export async function handleHelperRequest(params: {
   const systemInstruction = buildSystemInstruction(payload);
   const userPrompt = buildUserPrompt(payload);
 
+  const effectiveTimeoutMs = params.timeoutMs ?? HELPER_TIMEOUT_MS;
+  const startedAt = Date.now();
+  const abortController = new AbortController();
+  let timedOut = false;
+  const timeoutTimer = setTimeout(() => {
+    timedOut = true;
+    abortController.abort(new Error('HELPER_TIMEOUT'));
+  }, effectiveTimeoutMs);
+
   try {
     const ai = getGeminiClient(apiKey);
-    const interaction = await withTimeout(
-      ai.interactions.create({
+    const interaction = await ai.interactions.create(
+      {
         model: 'gemini-helium',
         input: userPrompt,
         system_instruction: systemInstruction,
         store: false,
         generation_config: {
-          thinking_level: 'low',
+          thinking_level: 'minimal',
         },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
           schema,
         },
-      }),
-      params.timeoutMs ?? HELPER_TIMEOUT_MS,
+      },
+      {
+        timeout_ms: effectiveTimeoutMs,
+        signal: abortController.signal,
+        retries: { strategy: 'none' },
+      },
     );
 
     const rawText = interaction.output_text?.trim();
@@ -458,6 +455,8 @@ export async function handleHelperRequest(params: {
         interactionStatus: interaction.status ?? null,
         stepCount: stepTypes.length,
         stepTypes: stepTypes.slice(0, 10),
+        durationMs: Date.now() - startedAt,
+        timeoutMs: effectiveTimeoutMs,
       });
       return {
         status: 502,
@@ -482,6 +481,8 @@ export async function handleHelperRequest(params: {
           model: 'gemini-helium',
           responseLength: rawText.length,
           errorName: parseErr instanceof Error ? parseErr.name : typeof parseErr,
+          durationMs: Date.now() - startedAt,
+          timeoutMs: effectiveTimeoutMs,
         });
         return {
           status: 502,
@@ -529,8 +530,17 @@ export async function handleHelperRequest(params: {
     })();
     const errorName = err instanceof Error ? err.name : typeof err;
 
+    const durationMs = Date.now() - startedAt;
+    const isTimeoutError =
+      timedOut ||
+      rawMessage === 'HELPER_TIMEOUT' ||
+      errorName === 'RequestTimeoutError' ||
+      errorName === 'APIConnectionTimeoutError' ||
+      errorName === 'AbortError' ||
+      errorName === 'TimeoutError';
+
     const category =
-      rawMessage === 'HELPER_TIMEOUT'
+      isTimeoutError
         ? 'timeout'
         : status === 400
           ? 'http_400'
@@ -555,6 +565,8 @@ export async function handleHelperRequest(params: {
       status: status || null,
       errorName,
       message: safeMessage,
+      durationMs,
+      timeoutMs: effectiveTimeoutMs,
     });
 
     if (category === 'timeout') {
@@ -631,5 +643,7 @@ export async function handleHelperRequest(params: {
         error: 'Não foi possível consultar o Helper agora. Tente novamente.',
       },
     };
+  } finally {
+    clearTimeout(timeoutTimer);
   }
 }
