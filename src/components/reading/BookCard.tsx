@@ -26,6 +26,7 @@ const GENRE_LABELS: Record<'pt' | 'en' | 'es', Record<BookMetadata['genre'], str
     sci_fi: 'Ficção Científica',
     gothic: 'Gótico',
     romance: 'Romance',
+    philosophy: 'Filosofia',
   },
   en: {
     fable: 'Fable',
@@ -39,6 +40,7 @@ const GENRE_LABELS: Record<'pt' | 'en' | 'es', Record<BookMetadata['genre'], str
     sci_fi: 'Sci-Fi',
     gothic: 'Gothic',
     romance: 'Romance',
+    philosophy: 'Philosophy',
   },
   es: {
     fable: 'Fábula',
@@ -52,6 +54,7 @@ const GENRE_LABELS: Record<'pt' | 'en' | 'es', Record<BookMetadata['genre'], str
     sci_fi: 'Ciencia Ficción',
     gothic: 'Gótico',
     romance: 'Romance',
+    philosophy: 'Filosofía',
   },
 };
 

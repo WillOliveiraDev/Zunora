@@ -83,6 +83,10 @@ const LABELS = {
     spacingLabel: 'Espaçamento',
     favorite: 'Favoritar',
     favorited: 'Favorito',
+    frontMatterSection: 'Prefácios e notas',
+    frontMatterBadge: 'Texto preliminar',
+    storySection: 'Obra principal',
+    goToStoryStart: 'Ir para o início da obra',
   },
   en: {
     back: 'Library',
@@ -107,6 +111,10 @@ const LABELS = {
     spacingLabel: 'Line spacing',
     favorite: 'Favorite',
     favorited: 'Favorited',
+    frontMatterSection: 'Prefaces & notes',
+    frontMatterBadge: 'Front matter',
+    storySection: 'Main text',
+    goToStoryStart: 'Go to the start of the book',
   },
   es: {
     back: 'Biblioteca',
@@ -131,6 +139,10 @@ const LABELS = {
     spacingLabel: 'Interlineado',
     favorite: 'Favorito',
     favorited: 'En favoritos',
+    frontMatterSection: 'Prefacios y notas',
+    frontMatterBadge: 'Texto preliminar',
+    storySection: 'Obra principal',
+    goToStoryStart: 'Ir al inicio de la obra',
   },
 };
 
@@ -314,6 +326,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
   // never re-trigger chapter loading, flicker, or scroll resets.
   const initialProgressRef = useRef<ReadingProgressRecord | undefined>(initialProgress);
   const [chapterIndex, setChapterIndex] = useState<number>(initialProgress?.chapterIndex ?? 0);
+  const [activeFrontMatterIdx, setActiveFrontMatterIdx] = useState<number | null>(null);
   const [bookData, setBookData] = useState<BookPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -555,6 +568,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
   }, [flushProgress]);
 
   const handleScroll = useCallback(() => {
+    if (activeFrontMatterIdx !== null) return;
     if (rafScrollRef.current !== null) return;
     rafScrollRef.current = window.requestAnimationFrame(() => {
       rafScrollRef.current = null;
@@ -577,7 +591,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
         saveTimerRef.current = window.setTimeout(flushProgress, 2000);
       }
     });
-  }, [flushProgress]);
+  }, [activeFrontMatterIdx, flushProgress]);
 
   const runWordTranslation = useCallback(
     async (word: string, sentence: string) => {
@@ -763,6 +777,41 @@ export const BookReader: React.FC<BookReaderProps> = ({
     }
   }, [currentSavedItem, isGuest, savingVocab]);
 
+  const frontMatterList = bookData?.frontMatter ?? [];
+  const activeFrontMatter =
+    activeFrontMatterIdx !== null ? frontMatterList[activeFrontMatterIdx] ?? null : null;
+  const displayedChapter = activeFrontMatter ?? bookData?.chapter ?? null;
+  const hasFrontMatter = frontMatterList.length > 0;
+  const hasDrawerEntries = Boolean(bookData && (bookData.totalChapters > 1 || hasFrontMatter));
+
+  const openFrontMatter = useCallback(
+    (idx: number) => {
+      handleClosePopover();
+      setActiveFrontMatterIdx(idx);
+      setDrawerOpen(false);
+      requestAnimationFrame(() => {
+        if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+      });
+    },
+    [handleClosePopover],
+  );
+
+  const openStoryChapter = useCallback(
+    (idx: number) => {
+      handleClosePopover();
+      setActiveFrontMatterIdx(null);
+      setDrawerOpen(false);
+      if (idx === chapterIndex) {
+        requestAnimationFrame(() => {
+          if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+        });
+      } else {
+        setChapterIndex(idx);
+      }
+    },
+    [chapterIndex, handleClosePopover],
+  );
+
   const totalChapters = bookData?.totalChapters ?? 1;
   const overallPercent = Math.min(
     100,
@@ -828,16 +877,18 @@ export const BookReader: React.FC<BookReaderProps> = ({
                 {book.title}
               </h1>
               <p className={`truncate text-[11px] leading-tight ${mutedClass}`}>
-                {bookData && bookData.totalChapters > 1
-                  ? `${t.chapterLabel} ${chapterIndex + 1}/${bookData.totalChapters} · ${book.level}`
-                  : `${book.author} · ${book.level}`}
+                {activeFrontMatter
+                  ? `${t.frontMatterBadge} · ${book.level}`
+                  : bookData && bookData.totalChapters > 1
+                    ? `${t.chapterLabel} ${chapterIndex + 1}/${bookData.totalChapters} · ${book.level}`
+                    : `${book.author} · ${book.level}`}
               </p>
             </div>
           </div>
 
           {/* Mobile compact controls trigger + chapters */}
           <div className="flex sm:hidden items-center gap-0.5 shrink-0">
-            {bookData && bookData.totalChapters > 1 && (
+            {hasDrawerEntries && (
               <button
                 type="button"
                 onClick={() => {
@@ -939,7 +990,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
               <Info className="h-4 w-4" />
             </button>
 
-            {bookData && bookData.totalChapters > 1 && (
+            {hasDrawerEntries && (
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
@@ -951,6 +1002,66 @@ export const BookReader: React.FC<BookReaderProps> = ({
             )}
           </div>
         </div>
+
+        {/* Mobile Compact Top Chapter Navigation Bar (fixed in header, never covers text) */}
+        {!loading && !error && bookData && !activeFrontMatter && (
+          <nav
+            aria-label={t.chapters}
+            className="sm:hidden border-t border-current/10 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]"
+          >
+            <div className="flex h-11 items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={chapterIndex <= 0}
+                onClick={() => setChapterIndex((i) => Math.max(0, i - 1))}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 text-xs font-semibold hover:bg-current/10 active:bg-current/15 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0 cursor-pointer"
+                aria-label={t.prevChapter}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>{t.prevChapter}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasDrawerEntries) {
+                    setControlsOpen(false);
+                    setDrawerOpen(true);
+                  }
+                }}
+                disabled={!hasDrawerEntries}
+                className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium tabular-nums ${mutedClass} ${
+                  hasDrawerEntries ? 'hover:bg-current/10 active:bg-current/15 cursor-pointer' : 'pointer-events-none'
+                }`}
+              >
+                {bookData.totalChapters > 1 ? (
+                  <>
+                    <span>
+                      {chapterIndex + 1}/{bookData.totalChapters}
+                    </span>
+                    <span className="opacity-50">·</span>
+                    <span>{overallPercent}%</span>
+                  </>
+                ) : (
+                  <span>{overallPercent}%</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled={chapterIndex >= bookData.totalChapters - 1}
+                onClick={() =>
+                  setChapterIndex((i) => Math.min(bookData.totalChapters - 1, i + 1))
+                }
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[var(--accent-blue)] hover:bg-current/10 active:bg-current/15 disabled:text-current disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0 cursor-pointer"
+                aria-label={t.nextChapter}
+              >
+                <span>{t.nextChapter}</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </nav>
+        )}
 
         {/* Reading Progress Bar */}
         <div className="h-0.5 w-full bg-current/10">
@@ -965,10 +1076,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
-        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-4 pb-10 sm:px-8 sm:py-10"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-4 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-10"
         style={{ WebkitOverflowScrolling: 'touch', scrollBehavior: 'auto' }}
       >
-        <div className="mx-auto w-full max-w-[68ch] pb-10 sm:pb-24">
+        <div className="mx-auto w-full max-w-[68ch] pb-8 sm:pb-24">
           {loading && (
             <div className="flex flex-col items-center justify-center gap-3 py-24">
               <Loader2 className="h-7 w-7 animate-spin text-[var(--accent-blue)]" />
@@ -991,61 +1102,42 @@ export const BookReader: React.FC<BookReaderProps> = ({
             </div>
           )}
 
-          {!loading && !error && bookData && (
+          {!loading && !error && bookData && displayedChapter && (
             <>
               {/* Subtle tip bar */}
-              <div className={`mb-5 sm:mb-6 text-xs ${mutedClass}`}>
+              <div className={`mb-5 sm:mb-6 flex items-center justify-between gap-3 text-xs ${mutedClass}`}>
                 <span>{t.tapHint}</span>
+                {activeFrontMatter && (
+                  <button
+                    type="button"
+                    onClick={() => openStoryChapter(0)}
+                    className="shrink-0 font-semibold text-[var(--accent-blue)] hover:underline cursor-pointer"
+                  >
+                    {t.goToStoryStart}
+                  </button>
+                )}
               </div>
 
-              {/* Chapter Heading (with authentic book cover on opening chapter) */}
+              {/* Clean Chapter / Front Matter Heading (no duplicate editorial card in reading area) */}
               <div className="mb-8 border-b border-current/10 pb-5">
-                {bookData.chapter.index === 0 ? (
-                  <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-5">
-                    <button
-                      type="button"
-                      onClick={() => setLicenseOpen(true)}
-                      className="w-24 sm:w-28 shrink-0 focus:outline-none focus:ring-2 focus:ring-[var(--accent-blue)] rounded-xl transition-transform hover:scale-[1.02]"
-                      title={t.sourceInfo}
-                      aria-label={t.sourceInfo}
-                    >
-                      <BookCover book={book} size="sm" priority />
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <p className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${mutedClass}`}>
-                        {book.author} · {book.year} · {book.level}
-                      </p>
-                      <h2
-                        className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight"
-                        style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", serif' }}
-                      >
-                        {bookData.chapter.title}
-                      </h2>
-                      <p className={`mt-2 text-xs leading-relaxed ${mutedClass} max-w-xl`}>
-                        {book.description[language]}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <p className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${mutedClass}`}>
-                      {bookData.totalChapters > 1
-                        ? `${t.chapterLabel} ${bookData.chapter.index + 1} / ${bookData.totalChapters}`
-                        : book.title}
-                    </p>
-                    <h2
-                      className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight"
-                      style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", serif' }}
-                    >
-                      {bookData.chapter.title}
-                    </h2>
-                  </>
-                )}
+                <p className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${mutedClass}`}>
+                  {activeFrontMatter
+                    ? `${t.frontMatterBadge} · ${book.title}`
+                    : bookData.totalChapters > 1
+                      ? `${t.chapterLabel} ${displayedChapter.index + 1} / ${bookData.totalChapters}`
+                      : `${book.author} · ${book.level}`}
+                </p>
+                <h2
+                  className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight"
+                  style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", serif' }}
+                >
+                  {displayedChapter.title}
+                </h2>
               </div>
 
               {/* Clickable Word Paragraphs (memoized + delegated click handler) */}
               <ChapterParagraphs
-                paragraphs={bookData.chapter.paragraphs}
+                paragraphs={displayedChapter.paragraphs}
                 selectedKey={selectedKey}
                 activeWordHighlight={activeWordHighlight}
                 fontSize={fontSize}
@@ -1054,100 +1146,85 @@ export const BookReader: React.FC<BookReaderProps> = ({
               />
 
               {/* Chapter Navigation Footer */}
-              <div className="mt-12 flex items-center justify-between gap-3 border-t border-current/10 pt-6">
-                <button
-                  type="button"
-                  disabled={chapterIndex <= 0}
-                  onClick={() => setChapterIndex((i) => Math.max(0, i - 1))}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-current/15 px-4 py-2 text-xs font-semibold hover:bg-current/10 disabled:opacity-35 disabled:pointer-events-none transition-colors"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  {t.prevChapter}
-                </button>
+              {activeFrontMatter ? (
+                <div className="mt-12 flex items-center justify-between gap-3 border-t border-current/10 pt-6">
+                  <button
+                    type="button"
+                    disabled={activeFrontMatterIdx === null || activeFrontMatterIdx <= 0}
+                    onClick={() =>
+                      openFrontMatter(Math.max(0, (activeFrontMatterIdx ?? 0) - 1))
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-current/15 px-4 py-2 text-xs font-semibold hover:bg-current/10 disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    {t.prevChapter}
+                  </button>
 
-                <span className={`text-xs font-medium ${mutedClass}`}>
-                  {overallPercent}%
-                </span>
-
-                {chapterIndex < bookData.totalChapters - 1 ? (
                   <button
                     type="button"
                     onClick={() =>
-                      setChapterIndex((i) => Math.min(bookData.totalChapters - 1, i + 1))
+                      activeFrontMatterIdx !== null &&
+                      activeFrontMatterIdx < frontMatterList.length - 1
+                        ? openFrontMatter(activeFrontMatterIdx + 1)
+                        : openStoryChapter(0)
                     }
                     className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-purple)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 transition-opacity"
                   >
-                    {t.nextChapter}
+                    {activeFrontMatterIdx !== null &&
+                    activeFrontMatterIdx < frontMatterList.length - 1
+                      ? t.nextChapter
+                      : t.goToStoryStart}
                     <ChevronRight className="h-4 w-4" />
                   </button>
-                ) : (
-                  <span className="text-xs font-semibold text-emerald-400">
-                    {t.endOfBook}
-                  </span>
-                )}
-              </div>
+                </div>
+              ) : (
+                <>
+                  {/* Desktop Chapter Navigation Footer (preserved unchanged) */}
+                  <div className="mt-12 hidden sm:flex items-center justify-between gap-3 border-t border-current/10 pt-6">
+                    <button
+                      type="button"
+                      disabled={chapterIndex <= 0}
+                      onClick={() => setChapterIndex((i) => Math.max(0, i - 1))}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-current/15 px-4 py-2 text-xs font-semibold hover:bg-current/10 disabled:opacity-35 disabled:pointer-events-none transition-colors"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      {t.prevChapter}
+                    </button>
+
+                    <span className={`text-xs font-medium ${mutedClass}`}>
+                      {overallPercent}%
+                    </span>
+
+                    {chapterIndex < bookData.totalChapters - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setChapterIndex((i) => Math.min(bookData.totalChapters - 1, i + 1))
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-purple)] px-4 py-2 text-xs font-semibold text-white hover:opacity-95 transition-opacity"
+                      >
+                        {t.nextChapter}
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <span className="text-xs font-semibold text-emerald-400">
+                        {t.endOfBook}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Mobile end-of-book indicator (navigation stays in top fixed bar) */}
+                  {chapterIndex >= bookData.totalChapters - 1 && (
+                    <p className="mt-10 sm:hidden border-t border-current/10 pt-5 text-center text-xs font-semibold text-emerald-500 dark:text-emerald-400">
+                      {t.endOfBook}
+                    </p>
+                  )}
+                </>
+              )}
             </>
           )}
         </div>
       </div>
-
-      {/* Mobile Compact Bottom Chapter Bar (safe-area aware, hidden on desktop) */}
-      {!loading && !error && bookData && (
-        <footer
-          className={`sm:hidden shrink-0 border-t backdrop-blur-md pb-[env(safe-area-inset-bottom)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] ${barClass}`}
-        >
-          <div className="flex h-12 items-center justify-between gap-2">
-            <button
-              type="button"
-              disabled={chapterIndex <= 0}
-              onClick={() => setChapterIndex((i) => Math.max(0, i - 1))}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-2.5 text-xs font-semibold hover:bg-current/10 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
-              aria-label={t.prevChapter}
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>{t.prevChapter}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (bookData.totalChapters > 1) {
-                  setControlsOpen(false);
-                  setDrawerOpen(true);
-                }
-              }}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-2 text-[11px] font-medium ${mutedClass} ${
-                bookData.totalChapters > 1 ? 'hover:bg-current/10' : ''
-              }`}
-            >
-              {bookData.totalChapters > 1 && (
-                <span>
-                  {chapterIndex + 1}/{bookData.totalChapters} ·
-                </span>
-              )}
-              <span>{overallPercent}%</span>
-            </button>
-
-            {chapterIndex < bookData.totalChapters - 1 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setChapterIndex((i) => Math.min(bookData.totalChapters - 1, i + 1))
-                }
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-[var(--accent-blue)] hover:bg-current/10 transition-colors shrink-0"
-                aria-label={t.nextChapter}
-              >
-                <span>{t.nextChapter}</span>
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            ) : (
-              <span className="px-2.5 text-[11px] font-semibold text-emerald-500 dark:text-emerald-400 shrink-0">
-                100%
-              </span>
-            )}
-          </div>
-        </footer>
-      )}
 
       {/* Mobile Compact Reading Settings Sheet (does not occupy permanent space) */}
       {controlsOpen && (
@@ -1313,16 +1390,49 @@ export const BookReader: React.FC<BookReaderProps> = ({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto overscroll-y-contain p-2 space-y-1">
+              {hasFrontMatter && (
+                <div className="pb-2 mb-2 border-b border-current/10 space-y-1">
+                  <p className={`px-3 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${mutedClass}`}>
+                    {t.frontMatterSection}
+                  </p>
+                  {frontMatterList.map((fm) => {
+                    const active = activeFrontMatterIdx === fm.index;
+                    return (
+                      <button
+                        key={`fm-${fm.index}`}
+                        type="button"
+                        onClick={() => openFrontMatter(fm.index)}
+                        className={`w-full rounded-xl px-3 py-2.5 text-left transition-colors ${
+                          active
+                            ? 'bg-gradient-to-r from-[var(--accent-blue)]/20 to-[var(--accent-purple)]/20 border border-[var(--accent-blue)]/40'
+                            : 'hover:bg-current/5 border border-transparent'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium line-clamp-2">{fm.title}</span>
+                          <span className={`shrink-0 text-[10px] ${mutedClass}`}>
+                            {fm.wordCount} {t.words}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {hasFrontMatter && (
+                <p className={`px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] ${mutedClass}`}>
+                  {t.storySection}
+                </p>
+              )}
+
               {bookData.chapters.map((ch) => {
-                const active = ch.index === chapterIndex;
+                const active = activeFrontMatterIdx === null && ch.index === chapterIndex;
                 return (
                   <button
                     key={ch.index}
                     type="button"
-                    onClick={() => {
-                      setChapterIndex(ch.index);
-                      setDrawerOpen(false);
-                    }}
+                    onClick={() => openStoryChapter(ch.index)}
                     className={`w-full rounded-xl px-3 py-3 text-left transition-colors ${
                       active
                         ? 'bg-gradient-to-r from-[var(--accent-blue)]/20 to-[var(--accent-purple)]/20 border border-[var(--accent-blue)]/40'

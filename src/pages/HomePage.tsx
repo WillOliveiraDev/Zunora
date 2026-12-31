@@ -291,7 +291,7 @@ export function HomePage({
       {/* Clean Brand Header — Read. Learn. Connect. */}
       <header className="flex flex-wrap items-baseline justify-between gap-4 pb-5 border-b border-slate-200/80 dark:border-navy-700/70">
         <div className="space-y-0.5 min-w-0">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight zunora-text-gradient leading-tight">
+          <h1 className="hidden md:block font-display text-2xl sm:text-3xl font-bold tracking-tight zunora-text-gradient leading-tight">
             Zunora
           </h1>
           <p className="text-xs font-medium text-slate-600 dark:text-slate-400">

@@ -38,6 +38,7 @@ import {
 } from '../utils/guestStorage.ts';
 import { resolveProfileTargetLanguage } from '../services/readingApi.ts';
 import { BookCard } from '../components/reading/BookCard.tsx';
+import { BookDetailsView } from '../components/reading/BookDetailsView.tsx';
 import { BookLicenseModal } from '../components/reading/BookLicenseModal.tsx';
 import { BookReader } from '../components/reading/BookReader.tsx';
 import { MyVocabularyPanel } from '../components/reading/MyVocabularyPanel.tsx';
@@ -56,6 +57,7 @@ const GENRE_OPTIONS: BookGenre[] = [
   'sci_fi',
   'gothic',
   'romance',
+  'philosophy',
 ];
 
 const COPY = {
@@ -105,6 +107,7 @@ const COPY = {
       sci_fi: 'Ficção Científica',
       gothic: 'Gótico',
       romance: 'Romance',
+      philosophy: 'Filosofia',
     } as Record<BookGenre, string>,
   },
   en: {
@@ -153,6 +156,7 @@ const COPY = {
       sci_fi: 'Sci-Fi',
       gothic: 'Gothic',
       romance: 'Romance',
+      philosophy: 'Philosophy',
     } as Record<BookGenre, string>,
   },
   es: {
@@ -201,6 +205,7 @@ const COPY = {
       sci_fi: 'Ciencia Ficción',
       gothic: 'Gótico',
       romance: 'Romance',
+      philosophy: 'Filosofía',
     } as Record<BookGenre, string>,
   },
 };
@@ -235,8 +240,24 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
   const [genreFilter, setGenreFilter] = useState<'ALL' | BookGenre>('ALL');
   const [visibleLimit, setVisibleLimit] = useState(12);
 
+  const [selectedBook, setSelectedBook] = useState<BookMetadata | null>(null);
   const [activeBook, setActiveBook] = useState<BookMetadata | null>(null);
   const [licenseBook, setLicenseBook] = useState<BookMetadata | null>(null);
+
+  useEffect(() => {
+    setSelectedBook(null);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!selectedBook || activeBook || licenseBook) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedBook(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedBook, activeBook, licenseBook]);
 
   useEffect(() => {
     onReaderOpenChange?.(Boolean(activeBook));
@@ -382,7 +403,7 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
           language={language}
           isFavorite={favoriteIds.has(book.id)}
           progress={progressMap.get(book.id)}
-          onOpenBook={setActiveBook}
+          onOpenBook={setSelectedBook}
           onToggleFavorite={handleToggleFavorite}
           onShowLicense={setLicenseBook}
         />
@@ -392,8 +413,21 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Header & Tabs (tabs hidden on mobile to avoid duplicating drawer navigation) */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {selectedBook ? (
+        <BookDetailsView
+          book={selectedBook}
+          language={language}
+          isFavorite={favoriteIds.has(selectedBook.id)}
+          progress={progressMap.get(selectedBook.id)}
+          onBack={() => setSelectedBook(null)}
+          onStartReading={(book) => setActiveBook(book)}
+          onToggleFavorite={handleToggleFavorite}
+          onShowLicense={setLicenseBook}
+        />
+      ) : (
+        <>
+          {/* Header & Tabs (tabs hidden on mobile to avoid duplicating drawer navigation) */}
+          <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
             {activeTab === 'my_books'
@@ -796,6 +830,8 @@ export const ReadingPage: React.FC<ReadingPageProps> = ({
           <footer className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 px-4 py-3 text-[11px] leading-relaxed text-[var(--text-muted)]">
             {t.copyrightFooter}
           </footer>
+        </>
+      )}
         </>
       )}
 

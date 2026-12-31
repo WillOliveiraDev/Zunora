@@ -18,13 +18,27 @@ const __dirname = path.dirname(__filename);
 const IS_BUNDLED_SERVER = path.basename(__dirname) === 'dist-server';
 const PROJECT_ROOT = IS_BUNDLED_SERVER ? path.resolve(__dirname, '..') : __dirname;
 
-const PORT = Number(process.env.PORT) || 3000;
+function parsePort(raw: string | undefined, fallback = 3000): number {
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const parsed = Number(raw.trim());
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) return fallback;
+  return parsed;
+}
+
+const PORT = parsePort(process.env.PORT, 3000);
 const HOST = process.env.HOST?.trim() || '0.0.0.0';
 const IS_PROD = process.env.NODE_ENV === 'production' || IS_BUNDLED_SERVER;
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+// Baseline platform-agnostic security headers
+app.use((_req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 // Strict multi-origin CORS (no wildcard '*' on authenticated routes)
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
@@ -135,8 +149,7 @@ async function startServer() {
     app.use(
       '/covers',
       express.static(coversDir, {
-        maxAge: '30d',
-        immutable: true,
+        maxAge: '7d',
         fallthrough: false,
       }),
     );
@@ -145,10 +158,45 @@ async function startServer() {
   if (IS_PROD) {
     if (shouldServeFrontend(PROJECT_ROOT)) {
       const distDir = path.resolve(PROJECT_ROOT, 'dist');
-      app.use(express.static(distDir));
-      app.get(/.*/, (_req: Request, res: Response) => {
-        res.sendFile(path.resolve(distDir, 'index.html'));
-      });
+      const distAssetsDir = path.resolve(distDir, 'assets');
+      const indexHtmlPath = path.resolve(distDir, 'index.html');
+
+      if (!fs.existsSync(indexHtmlPath)) {
+        console.warn(
+          `Warning: SERVE_FRONTEND is enabled, but ${indexHtmlPath} was not found. Run "npm run build" before starting.`,
+        );
+        app.get(/.*/, (_req: Request, res: Response) => {
+          res.status(503).json({
+            ok: false,
+            code: 'frontend_missing',
+            error: 'Frontend build not found. Run "npm run build" and restart the server.',
+          });
+        });
+      } else {
+        if (fs.existsSync(distAssetsDir)) {
+          app.use(
+            '/assets',
+            express.static(distAssetsDir, {
+              maxAge: '1y',
+              immutable: true,
+            }),
+          );
+        }
+        app.use(
+          express.static(distDir, {
+            index: false,
+            setHeaders: (res, filePath) => {
+              if (filePath.endsWith('.html')) {
+                res.setHeader('Cache-Control', 'no-cache');
+              }
+            },
+          }),
+        );
+        app.get(/.*/, (_req: Request, res: Response) => {
+          res.setHeader('Cache-Control', 'no-cache');
+          res.sendFile(indexHtmlPath);
+        });
+      }
     } else {
       app.get('/', (_req: Request, res: Response) => {
         res.json({ ok: true, service: 'Zunora API' });
@@ -164,9 +212,22 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, HOST, () => {
+    const address = server.address();
+    const boundPort = typeof address === 'object' && address ? address.port : PORT;
     console.log(
-      `Zunora server listening on http://${HOST}:${PORT} (${IS_PROD ? 'production' : 'development'})`,
+      `Zunora server listening on http://${HOST}:${boundPort} (${IS_PROD ? 'production' : 'development'})`,
     );
+  });
+
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${PORT} is already in use on ${HOST}.`);
+    } else if (err.code === 'EACCES') {
+      console.error(`Insufficient permissions to bind ${HOST}:${PORT}.`);
+    } else {
+      console.error('Failed to start Zunora server:', err.message);
+    }
+    process.exit(1);
   });
 
   const shutdown = (signal: string) => {
@@ -180,4 +241,10 @@ async function startServer() {
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
-void startServer();
+startServer().catch((err: unknown) => {
+  console.error(
+    'Fatal error during Zunora server startup:',
+    err instanceof Error ? err.message : String(err),
+  );
+  process.exit(1);
+});

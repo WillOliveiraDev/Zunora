@@ -11,7 +11,8 @@ export type BookGenre =
   | 'mystery'
   | 'sci_fi'
   | 'gothic'
-  | 'romance';
+  | 'romance'
+  | 'philosophy';
 
 export type CoverMotif =
   | 'botanical'
@@ -101,6 +102,7 @@ export interface BookPayload {
   totalWords: number;
   chapters: BookChapterSummary[];
   chapter: BookChapterContent;
+  frontMatter?: BookChapterContent[];
   sourceUrl: string;
 }
 

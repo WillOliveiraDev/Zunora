@@ -19,6 +19,7 @@ export interface BookChapterSuccessBody {
     wordCount: number;
   }>;
   chapter: ParsedChapter;
+  frontMatter?: ParsedChapter[];
   sourceUrl: string;
 }
 
@@ -149,6 +150,7 @@ export async function getBookChapterResponse(
           wordCount: c.wordCount,
         })),
         chapter,
+        ...(book.frontMatter.length > 0 ? { frontMatter: book.frontMatter } : {}),
         sourceUrl: meta.license.sourceUrl,
       },
     };
